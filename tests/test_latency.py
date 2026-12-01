@@ -1,0 +1,20 @@
+from pathlib import Path
+import subprocess,tempfile,sys
+root=Path(__file__).resolve().parents[1]
+code='''package com.jammi.studio;
+public class LatencyTest {
+ static void check(boolean yes,String why){if(!yes)throw new AssertionError(why);}
+ static short[] recording(int base,int[] delays,boolean noise){short[] result=new short[48000*6],chirp=LatencyProbe.chirp();java.util.Random random=new java.util.Random(42);for(int i=0;i<result.length;i++)result[i]=(short)(noise?random.nextInt(101)-50:0);for(int k=0;k<3;k++){int pos=base+LatencyProbe.POSITIONS[k]+delays[k];for(int i=0;i<chirp.length;i++)result[pos+i]+=(short)(chirp[i]*.35);}return result;}
+ public static void main(String[] args){
+  for(int delay:new int[]{-4800,0,4800,12000,24000}){int found=LatencyProbe.measure(recording(9600,new int[]{delay,delay,delay},true),9600);check(Math.abs(found-delay)<=6,"measured acoustic residual "+delay+" got "+found);}
+  boolean refused=false;try{LatencyProbe.measure(new short[48000*6],9600);}catch(IllegalArgumentException e){refused=true;}check(refused,"silence must not save calibration");
+  refused=false;try{LatencyProbe.measure(recording(9600,new int[]{0,1200,2400},true),9600);}catch(IllegalArgumentException e){refused=true;}check(refused,"unstable route must be rejected");
+  ClockEstimate clock=new ClockEstimate();clock.add(0,1000000000L,0,1200000000L);check(!clock.ready(),"startup timestamps rejected");for(int i=0;i<12;i++){long f=24000+i*2048;long jitter=i==2?80000000L:0;clock.add(f,TransportTiming.zeroNs(0,1000000000L)+Math.round(f*1e9/48000),f,1200000000L+Math.round(f*1e9/48000)+jitter);}check(clock.ready(),"multiple advancing timestamps");check(clock.outputZero()-clock.inputZero()==200000000L,"median rejects timestamp outlier");
+  int base=TransportTiming.trimFrames(clock.inputZero(),clock.outputZero(),24000);check(base+12000==45600,"positive residual moves captured performance earlier");
+  System.out.println("PASS: acoustic residual ±100–500 ms with noise, silent/unstable rejection, timestamp warmup/median, correction direction");
+ }
+}'''
+with tempfile.TemporaryDirectory() as d:
+ test=Path(d)/'LatencyTest.java';test.write_text(code)
+ subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(test),*[str(root/'src/com/jammi/studio'/f) for f in ['LatencyProbe.java','ClockEstimate.java','TransportTiming.java','ClickTrack.java']]],check=True)
+ subprocess.run(['java','-cp',d,'com.jammi.studio.LatencyTest'],check=True)

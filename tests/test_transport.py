@@ -1,0 +1,32 @@
+from pathlib import Path
+import tempfile,subprocess,sys
+root=Path(__file__).resolve().parents[1]
+code='''package com.jammi.studio;
+public class TransportTest {
+ static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+ public static void main(String[] args){
+  for(int bpm:new int[]{40,90,137,240})for(int meter:new int[]{2,3,4,6}){
+   long warm=24000,prefix=warm+ClickTrack.beatFrame(meter,bpm);
+   short[] backing=new short[]{1234,2345,3456};
+   check(TransportTiming.monitor(backing,warm-1,prefix,warm,true,bpm,meter,1)==0,"silent warmup");
+   check(TransportTiming.monitor(backing,prefix-1,prefix,warm,false,bpm,meter,1)==0,"backing waits for downbeat");
+   for(int i=0;i<3;i++)check(TransportTiming.monitor(backing,prefix+i,prefix,warm,false,bpm,meter,1)==backing[i],"exact backing onset");
+   for(long f=prefix-1500;f<prefix+1500;f++){
+    short dry=f>=prefix&&f<prefix+3?backing[(int)(f-prefix)]:0;
+    check(TransportTiming.monitor(backing,f,prefix,warm,true,bpm,meter,1)==ClickTrack.monitor((short)(dry*.8f),f-warm,bpm,meter,.5f),"unbroken click phase across count-in boundary");
+   }
+   for(int delayMs:new int[]{0,25,100,250,500}){
+    long inputZero=1000000000L,outputZero=inputZero+delayMs*1000000L;
+    int trim=TransportTiming.trimFrames(inputZero,outputZero,prefix);
+    check(trim==prefix+delayMs*48,"startup/route latency compensation");
+    check((prefix+delayMs*48+4800)-trim==4800,"performed sound lands at same session frame");
+    check(TransportTiming.zeroNs(48000,inputZero+1000000000L)==inputZero,"capture timestamp origin");
+   }
+  }
+  System.out.println("PASS: continuous count-in/backing boundary, 16 tempo/meter combinations, 5 startup delays, timestamp mapping");
+ }
+}'''
+with tempfile.TemporaryDirectory() as d:
+ test=Path(d)/'TransportTest.java';test.write_text(code)
+ subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,*[str(root/'src/com/jammi/studio'/f) for f in ['ClickTrack.java','TransportTiming.java']],str(test)],check=True)
+ subprocess.run(['java','-cp',d,'com.jammi.studio.TransportTest'],check=True)
