@@ -8,13 +8,17 @@ final class SessionExport {
   write(dir,takes,audio,result,shared,cuts,false,progress);
  }
  static void write(File dir,ArrayList<MainActivity.Take> takes,short[] audio,File result,boolean shared,float[] cuts,boolean blend,Progress progress)throws Exception{
+  write(dir,takes,PcmStream.of(audio,2),result,shared,cuts,blend,progress);
+ }
+ /** Audio is streamed (mastered mix); video frames are timed by each take's lead and measured clock ratio. */
+ static void write(File dir,ArrayList<MainActivity.Take> takes,PcmStream audio,File result,boolean shared,float[] cuts,boolean blend,Progress progress)throws Exception{
   File silent=new File(result.getParentFile(),"session-silent.mp4");ArrayList<Clip> clips=new ArrayList<>();Encoder encoder=null;GL gl=null;HandlerThread callbacks=new HandlerThread("Jammi-video-frames");callbacks.start();boolean success=false;
   try{encoder=new Encoder(silent);gl=new GL(encoder.surface);for(MainActivity.Take take:takes)if(!take.archived&&!take.excluded&&!take.video.isEmpty()){Clip clip=new Clip();clips.add(clip);clip.open(new File(dir,take.video),take,new Handler(callbacks.getLooper()));}if(clips.isEmpty())throw new IOException("No video takes.");
    Collections.sort(clips,(a,b)->Integer.compare(a.take.sceneSlot,b.take.sceneSlot));
    if(blend&&shared){float[] reference=null;for(Clip clip:clips){if(progress.cancelled())throw new IOException("Export cancelled.");float[] sample=BlendColor.sample(new File(dir,clip.take.video),clip.take.videoLeadMs);if(reference==null)reference=sample;clip.gain=BlendColor.gains(reference,sample);}}
-   int frames=(int)Math.ceil(audio.length/2.0/48000*FPS),lastPercent=-1;
+   int frames=(int)Math.ceil(audio.frames()/48000.0*FPS),lastPercent=-1;
    for(int frame=0;frame<frames;frame++){if(progress.cancelled())throw new IOException("Export cancelled.");encoder.drain(false);GLES20.glViewport(0,0,W,H);GLES20.glClearColor(.055f,.065f,.07f,1);GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);long ms=frame*1000L/FPS;int cols=Math.max(1,(int)Math.ceil(Math.sqrt(clips.size()*9.0/16))),rows=(clips.size()+cols-1)/cols;int cw=W/cols,ch=H/rows;
-    for(int i=0;i<clips.size();i++){Clip clip=clips.get(i);long time=ms+clip.take.videoLeadMs-clip.take.offset;if(ms<clip.take.offset||time<0)continue;clip.advance(Math.min(time*1000,Math.max(0,clip.duration-40000)),progress);if(clip.hasImage){if(shared){int slot=Math.max(0,Math.min(cuts.length-2,clip.take.sceneSlot));int[] region=SceneLayout.region(W,H,cuts[slot],cuts[slot+1]);
+    for(int i=0;i<clips.size();i++){Clip clip=clips.get(i);long time=clip.take.videoLeadMs+Math.round((ms-clip.take.offset)*DriftEstimate.sane(clip.take.videoScale));if(ms<clip.take.offset||time<0)continue;clip.advance(Math.min(time*1000,Math.max(0,clip.duration-40000)),progress);if(clip.hasImage){if(shared){int slot=Math.max(0,Math.min(cuts.length-2,clip.take.sceneSlot));int[] region=SceneLayout.region(W,H,cuts[slot],cuts[slot+1]);
         int feather=blend?Math.max(4,Math.min(W/24,region[2]/4)):Math.max(4,W/64);
         int x=Math.max(0,region[0]-(slot>0?feather:0));
         int right=Math.min(W,region[0]+region[2]+(slot<cuts.length-2?feather:0));
@@ -31,7 +35,7 @@ final class SessionExport {
         continue;}int dw=clip.width,dh=clip.height;float scale=Math.min((cw-12)/(float)dw,(ch-12)/(float)dh);int width=Math.round(dw*scale),height=Math.round(dh*scale);GLES20.glViewport(i%cols*cw+(cw-width)/2,H-(i/cols+1)*ch+(ch-height)/2,width,height);gl.draw(clip);}}
     gl.present(frame*1000000000L/FPS);int percent=(frame+1)*95/Math.max(1,frames);if(percent!=lastPercent){progress.update(percent);lastPercent=percent;}
    }
-   encoder.codec.signalEndOfInputStream();encoder.drain(true);encoder.finish();if(progress.cancelled())throw new IOException("Export cancelled.");VideoExport.write(silent,audio,0,result,2,progress::cancelled);MediaExtractor verify=new MediaExtractor();try{verify.setDataSource(result.getAbsolutePath());boolean v=false,a=false;for(int i=0;i<verify.getTrackCount();i++){String mime=verify.getTrackFormat(i).getString(MediaFormat.KEY_MIME);v|=mime.startsWith("video/");a|=mime.startsWith("audio/");}if(!v||!a)throw new IOException("Export is missing audio or video");}finally{verify.release();}progress.update(100);success=true;
+   encoder.codec.signalEndOfInputStream();encoder.drain(true);encoder.finish();if(progress.cancelled())throw new IOException("Export cancelled.");VideoExport.write(silent,audio,0,1.0,result,progress::cancelled);MediaExtractor verify=new MediaExtractor();try{verify.setDataSource(result.getAbsolutePath());boolean v=false,a=false;for(int i=0;i<verify.getTrackCount();i++){String mime=verify.getTrackFormat(i).getString(MediaFormat.KEY_MIME);v|=mime.startsWith("video/");a|=mime.startsWith("audio/");}if(!v||!a)throw new IOException("Export is missing audio or video");}finally{verify.release();}progress.update(100);success=true;
   }finally{for(Clip clip:clips)clip.close();if(gl!=null)gl.close();if(encoder!=null)encoder.close();callbacks.quitSafely();silent.delete();if(!success)result.delete();}
  }
  static final class Encoder {

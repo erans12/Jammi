@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(root/'src/com/jammi/studio/ClickTrack.java'),str(test)],check=True)
  subprocess.run(['java','-cp',d,'com.jammi.studio.ClickTrackTest'],check=True)
 source=(root/'src/com/jammi/studio/MainActivity.java').read_text()
-a=source.index(' short[] mix(');b=source.index(' void playAll',a)
+a=source.index(' Mastering.Renderer mixRenderer(');b=source.index(' void playAll',a)
 assert 'ClickTrack' not in source[a:b], 'click must never enter the saved mix'
+for n in ['Mastering.java','LiveMixer.java','StudioAudio.java','TruePeakLimiter.java','Wav.java']:
+ assert 'ClickTrack' not in (root/'src/com/jammi/studio'/n).read_text(), 'click must never enter the saved mix: '+n
 print('PASS: click synthesis isolated from export mix path')
