@@ -23,6 +23,8 @@ jobs:
           echo "ECJ_JAR=$RUNNER_TEMP/ecj.jar" >> "$GITHUB_ENV"
       - name: Build QA harness and unmodified app (debug key)
         run: qa/android/build-qa.sh
+      - name: Prepare AVD home
+        run: mkdir -p "$HOME/.android/avd"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
