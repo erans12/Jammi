@@ -44,7 +44,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.JAMMI_KEYSTORE_B64 }}
         run: |
           test -n "$KEYSTORE_B64" || { echo "Missing secret JAMMI_KEYSTORE_B64"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/jammi.jks"
+          printf %s "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/jammi.jks" || { echo "Secret JAMMI_KEYSTORE_B64 is not valid base64 (length ${#KEYSTORE_B64}, expected about 3576)"; exit 1; }
           echo "JAMMI_KEYSTORE=$RUNNER_TEMP/jammi.jks" >> "$GITHUB_ENV"
 
       - name: Build, test and sign
