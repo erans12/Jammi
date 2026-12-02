@@ -12,7 +12,7 @@ final class Loudness {
     private final java.util.ArrayList<Double> blocks = new java.util.ArrayList<>();
     private final TruePeak[] peak = {new TruePeak(), new TruePeak()};
     private double truePeak, hopPeak;
-    final java.util.ArrayList<Float> hopPeaks = new java.util.ArrayList<>();
+    final java.util.ArrayList<Float> hopPeaks = new java.util.ArrayList<>(), hopLoudness = new java.util.ArrayList<>();
 
     void add(float left, float right) {
         double l = highpass[0].run(shelf[0].run(left / 32768.0));
@@ -24,6 +24,7 @@ final class Loudness {
             hopEnergy = 0;
             hopFill = 0;
             hopPeaks.add((float) hopPeak);
+            hopLoudness.add((float) lufs(hop[(hops - 1) % 4]));
             hopPeak = 0;
             if (hops >= 4) blocks.add((hop[0] + hop[1] + hop[2] + hop[3]) / 4);
         }
@@ -58,6 +59,15 @@ final class Loudness {
         java.util.Arrays.sort(sorted);
         float v = sorted[Math.min(sorted.length - 1, (int) Math.floor(sorted.length * (1 - fraction)))];
         return 20 * Math.log10(Math.max(1e-9, v / 32768.0));
+    }
+
+    /** Loudness of 100 ms windows exceeded by only the loudest {@code fraction} of them. */
+    double loudnessPercentile(double fraction) {
+        if (hopLoudness.isEmpty()) return Double.NEGATIVE_INFINITY;
+        float[] sorted = new float[hopLoudness.size()];
+        for (int i = 0; i < sorted.length; i++) sorted[i] = hopLoudness.get(i);
+        java.util.Arrays.sort(sorted);
+        return sorted[Math.min(sorted.length - 1, (int) Math.floor(sorted.length * (1 - fraction)))];
     }
 
     private static double lufs(double meanSquare) {

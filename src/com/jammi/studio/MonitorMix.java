@@ -7,8 +7,8 @@ package com.jammi.studio;
  */
 final class MonitorMix {
     static final int LATENCY = TruePeakLimiter.LATENCY;
-    /** ClickTrack peaks at 23,560 at full volume; this puts a 100 % click near -10 dBFS, a typical take level. */
-    static final float CLICK_SCALE = 0.42f;
+    /** ClickTrack peaks at 23,560 at full volume; this puts the default 80 % click near -11 dBFS, a typical take level. */
+    static final float CLICK_SCALE = 0.5f;
 
     volatile float backing = 1, click = .8f, master = 1;
     private final TruePeakLimiter limiter = new TruePeakLimiter(-1.0, 80);

@@ -6,11 +6,13 @@ import java.util.function.BooleanSupplier;
  * Export mastering: measure the finished mix (BS.1770 loudness and true peak), choose one static gain
  * toward -14 LUFS without squashing dynamics, then a true-peak lookahead limiter at -1 dBTP and TPDF
  * dither to 16 bit. Nothing is time-varying except the limiter, so the musical balance stays intact.
+ * Very dynamic material (raw vocal with 20 dB peak-to-loudness) stops a few dB short of -14 LUFS rather than
+ * being squashed: at most 6 dB of limiting on the loudest 5 % of passages, 10 dB on the single highest peak.
  */
 final class Mastering {
     static final double TARGET_LUFS = -14, CEILING_DBTP = -1.0;
     static final double LIMITER_CEILING_DBTP = -1.3; // margin for 16-bit rounding, dither and AAC
-    static final double TYPICAL_LIMIT_DB = 4, MAX_LIMIT_DB = 9, MAX_BOOST_DB = 30;
+    static final double TYPICAL_LIMIT_DB = 6, MAX_LIMIT_DB = 10, MAX_BOOST_DB = 30;
 
     /** A restartable source of 48 kHz stereo frames in 16-bit units (unclipped floats). */
     interface Renderer {
@@ -22,15 +24,20 @@ final class Mastering {
     }
 
     static final class Plan {
-        double inputLufs, inputTruePeakDb, loudPeakDb, gainDb, expectedLufs;
-
+        double inputLufs, inputTruePeakDb, loudPeakDb, loudWindowDb, gainDb, expectedLufs;
         public String toString() {
             return String.format(java.util.Locale.US, "in %.1f LUFS / %.1f dBTP, gain %+.1f dB -> ~%.1f LUFS",
                     inputLufs, inputTruePeakDb, gainDb, expectedLufs);
         }
     }
 
+
+
     static Plan analyze(Renderer source, BooleanSupplier cancelled) throws java.io.IOException {
+        return measure(source, cancelled);
+    }
+
+    private static Plan measure(Renderer source, BooleanSupplier cancelled) throws java.io.IOException {
         Loudness meter = new Loudness();
         float[] frame = new float[2];
         source.start();
@@ -44,6 +51,7 @@ final class Mastering {
         plan.inputLufs = meter.integrated();
         plan.inputTruePeakDb = meter.truePeakDb();
         plan.loudPeakDb = meter.peakPercentileDb(0.05);
+        plan.loudWindowDb = meter.loudnessPercentile(0.05) + 0.691;
         if (Double.isInfinite(plan.inputLufs)) {
             plan.gainDb = 0;
             plan.expectedLufs = plan.inputLufs;

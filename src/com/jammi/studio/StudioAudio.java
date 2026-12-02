@@ -29,12 +29,12 @@ final class StudioAudio {
      * @param amount master effect amount 0..1
      */
     void process(float inLeft, float inRight, float send, String preset, float amount) {
-        wet += (clamp(amount) - wet) * .002f;
+        wet = flush(wet + (clamp(amount) - wet) * .002f);
         boolean isHall = "Hall".equals(preset);
-        roomWeight += (("Room".equals(preset) ? 1 : 0) - roomWeight) * .002f;
-        hallWeight += ((isHall ? 1 : 0) - hallWeight) * .002f;
-        echoWeight += (("Echo".equals(preset) ? 1 : 0) - echoWeight) * .002f;
-        warmWeight += (("Warm".equals(preset) ? 1 : 0) - warmWeight) * .002f;
+        roomWeight = smooth(roomWeight, "Room".equals(preset));
+        hallWeight = smooth(hallWeight, isHall);
+        echoWeight = smooth(echoWeight, "Echo".equals(preset));
+        warmWeight = smooth(warmWeight, "Warm".equals(preset));
 
         float l = inLeft, r = inRight;
         if (warmWeight > 1e-4f) {
@@ -80,6 +80,13 @@ final class StudioAudio {
         return (left + right) * .5f;
     }
 
+    /** One-pole 10 ms crossfade toward 0 or 1 that snaps to the end value instead of creeping forever. */
+    static float smooth(float value, boolean on) {
+        float target = on ? 1 : 0;
+        float next = value + (target - value) * .002f;
+        return Math.abs(next - target) < 1e-6f ? target : next;
+    }
+
     static float clamp(float v) { return Math.max(0, Math.min(1, v)); }
 
     static float flush(float v) { return Math.abs(v) < 1e-18f ? 0 : v; }
@@ -117,9 +124,15 @@ final class StudioAudio {
             outputScale = scale;
         }
 
-        boolean active() { return energy > 1e-6f; }
+        private int hold;
+
+        /** True while anything can still come out: pre-delay content or a decaying tail. */
+        private double stored; // sum of squares of everything held in the delay lines
+
+        boolean active() { return hold > 0 || stored > 1e-3; }
 
         void process(float input) {
+            if (input != 0) hold = pre.length + 1024; else if (hold > 0) hold--;
             float x = pre[prePos];
             pre[prePos] = input;
             prePos = (prePos + 1) % pre.length;
@@ -135,12 +148,15 @@ final class StudioAudio {
             float householder = sum * .25f; // 2/N for N=8: orthogonal, lossless mixing
             float e = 0;
             for (int i = 0; i < 8; i++) {
-                float feed = out[i] - householder + ((i & 1) == 0 ? x : -x);
+                float feed = flush(out[i] - householder + ((i & 1) == 0 ? x : -x));
+                float old = line[i][pos[i]];
+                stored += (double) feed * feed - (double) old * old;
                 line[i][pos[i]] = feed;
                 pos[i] = (pos[i] + 1) % line[i].length;
                 e += feed * feed;
             }
             energy = e + Math.abs(input);
+            if (stored < 1e-3 && hold == 0) { stored = 0; for (float[] l : line) java.util.Arrays.fill(l, 0f); java.util.Arrays.fill(lowpass, 0f); }
             left = (out[0] - out[1] + out[2] - out[3] + out[4] + out[5] - out[6] - out[7]) * outputScale;
             right = (out[0] + out[1] - out[2] - out[3] + out[4] - out[5] + out[6] - out[7]) * outputScale;
         }
@@ -189,10 +205,15 @@ final class StudioAudio {
             return Math.max(RATE / 10, Math.min(RATE * 2 - 1, Math.round(RATE * 60f / tempo * .75f)));
         }
 
-        boolean active() { return level > 1e-6f; }
+        private int hold;
+
+        private double stored;
+
+        boolean active() { return hold > 0 || stored > 1e-3; }
 
         void process(float input, int bpm) {
             int d = delayFrames(bpm);
+            if (input != 0) hold = d + 1; else if (hold > 0) hold--;
             int read = (pos - d + a.length) % a.length;
             float outA = a[read], outB = b[read];
             // Feedback path: low cut ~150 Hz, high cut ~4.5 kHz, so repeats stay clear of the vocal.
@@ -200,12 +221,15 @@ final class StudioAudio {
             hpB += .0194f * (outB - hpB);
             lpA += .45f * ((outA - hpA) - lpA);
             lpB += .45f * ((outB - hpB) - lpB);
-            a[pos] = flush(input * SEND + lpB * FEEDBACK);
-            b[pos] = flush(lpA * FEEDBACK);
+            float na = flush(input * SEND + lpB * FEEDBACK), nb = flush(lpA * FEEDBACK);
+            stored += (double) na * na + (double) nb * nb - (double) a[pos] * a[pos] - (double) b[pos] * b[pos];
+            a[pos] = na;
+            b[pos] = nb;
             pos = (pos + 1) % a.length;
             left = outA;
             right = outB;
             level = Math.abs(outA) + Math.abs(outB) + Math.abs(input);
+            if (stored < 1e-3 && hold == 0) { stored = 0; java.util.Arrays.fill(a, 0f); java.util.Arrays.fill(b, 0f); hpA = hpB = lpA = lpB = 0; }
         }
     }
 
@@ -222,7 +246,7 @@ final class StudioAudio {
             meanSquare = flush(meanSquare + DETECT * (peak - meanSquare));
             float level = 10 * (float) Math.log10(meanSquare + 1e-12f);
             float target = staticReduction(level, ratio);
-            reductionDb += (target - reductionDb) * (target > reductionDb ? ATTACK : RELEASE);
+            reductionDb = flush(reductionDb + (target - reductionDb) * (target > reductionDb ? ATTACK : RELEASE));
             gain = (float) Math.pow(10, -reductionDb / 20);
         }
 

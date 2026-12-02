@@ -13,10 +13,6 @@ final class Storage {
     static final long MAX_TAKE_FRAMES = 48000L * 60 * MAX_TAKE_MINUTES;
 
     static long freeBytes(File dir) {
-        try {
-            return new android.os.StatFs(dir.getAbsolutePath()).getAvailableBytes();
-        } catch (Throwable e) {
-            return dir.getUsableSpace();
-        }
+        return dir.getUsableSpace(); // statfs f_bavail * block size, same as StatFs.getAvailableBytes()
     }
 }

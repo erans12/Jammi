@@ -1,0 +1,64 @@
+"""Regression guards for the bugs in the 0.9.6 QA report (B1-B16) that can be checked without a phone.
+Numeric proof lives in qa/jvm/QaCompare.java (run by build.sh); these are structural tripwires that stop
+an old bug from quietly coming back."""
+from pathlib import Path
+import subprocess, tempfile, sys
+root = Path(__file__).resolve().parents[1]
+src = root / 'src/com/jammi/studio'
+main = (src / 'MainActivity.java').read_text()
+def method(text, prefix):
+    a = text.index(prefix); i = text.index('{', a) + 1; depth = 1
+    while depth:
+        if text[i] == '{': depth += 1
+        elif text[i] == '}': depth -= 1
+        i += 1
+    return text[a:i]
+fails = []
+def check(ok, msg):
+    if not ok: fails.append(msg)
+# B1: no fixed -6 dB anywhere in the mix path
+check('input*.5f' not in (src / 'StudioAudio.java').read_text(), 'B1: fixed 0.5 dry factor is back in StudioAudio')
+check('Mastering.analyze' in main and 'Mastering.render' in main, 'B1: exports must go through Mastering')
+# B3: no silent length cap; explicit maximum with a message
+check('RATE*2*180' not in main, 'B3: 3-minute capture cap is back')
+check('Storage.MAX_TAKE_FRAMES' in main and 'captureNotice' in main, 'B3: maximum take length must stop cleanly with a message')
+check('RATE*190L' not in main, 'B3: playback during recording must not stop at 190 s')
+# B4: takes are memory-mapped, exports stream
+check('readAllBytes' not in method(main, ' boolean load('), 'B4: load() must not read takes into the heap')
+check('CaptureJournal.read(' not in main, 'B4: captured take must be mapped, not read into the heap')
+check(' short[] mix(' not in main, 'B4: whole-mix array renderer is back')
+check('new short[(mixLength()' not in main, 'B4: playAll must not allocate a whole-mix buffer')
+# B6: monitor levels are independent
+check('float bed=clicks?.3f:1' not in main and 'MonitorMix' in main, 'B6: hard-coded 30 % backing under the click is back')
+# B10: storage guard before and during recording
+check('Storage.MIN_START_BYTES' in method(main, ' void begin(boolean'), 'B10: begin() must check free space')
+check('Storage.MIN_RUNNING_BYTES' in main, 'B10: capture loop must watch free space')
+# B14: no fsync on the microphone thread
+check('sync()' not in method((src / 'CaptureJournal.java').read_text(), ' void append('), 'B14: fsync is back inside append()')
+# B2/B8: AAC priming and drift compensation are wired in
+ve = (src / 'VideoExport.java').read_text()
+check('aacDelayFrames' in ve and 'videoScale' in ve, 'B2/B8: VideoExport must compensate AAC priming and clock ratio')
+check('videoScale' in (src / 'SessionExport.java').read_text() and 'videoScale' in (src / 'SessionVisuals.java').read_text(), 'B8: composite export and live preview must use the clock ratio')
+check('drift.add(' in main and 't.videoScale=clockScale' in main, 'B8: capture must measure the clock ratio')
+if fails:
+    print('\n'.join('FAIL ' + f for f in fails)); sys.exit(1)
+
+# Pure-Java behaviour of the new pieces
+code = '''package com.jammi.studio;import java.io.*;import java.nio.file.*;
+public class RegressionTest{static void check(boolean ok,String m){if(!ok)throw new AssertionError(m);}
+public static void main(String[] a)throws Exception{
+ File dir=Files.createTempDirectory("jammi-reg").toFile();File f=new File(dir,"t.pcm");try(FileOutputStream o=new FileOutputStream(f)){o.write(new byte[]{1,0,2,0,3,0,4,0,5});}
+ Pcm p=Pcm.map(f,1);check(p.length()==3&&p.get(0)==2&&p.get(2)==4,"Pcm.map trims and ignores a half sample");check(Pcm.map(f,99).length()==0,"trim beyond end");
+ CaptureJournal j=new CaptureJournal(dir,"p.json",0);byte[] blk=new byte[4096];long worst=0;for(int i=0;i<2000;i++){long t=System.nanoTime();j.append(blk,blk.length);worst=Math.max(worst,System.nanoTime()-t);}j.close();check(j.pcm.length()==2000L*4096,"journal length");check(j.syncedBytes==j.bytes,"journal fully synced on close");
+ DriftEstimate d=new DriftEstimate();for(int i=0;i<2000;i++){double t=i*.17+.3;d.add(Math.round(t*48000*(1+80e-6)),5_000_000_000L+Math.round(t*1e9));}check(Math.abs(d.videoScale()-1/(1+80e-6))<2e-6,"drift 80 ppm measured: "+d.videoScale());
+ DriftEstimate few=new DriftEstimate();for(int i=0;i<10;i++)few.add(12000+i*4800,i*100_000_000L);check(few.videoScale()==1,"too little evidence -> no correction");
+ check(DriftEstimate.sane(Double.NaN)==1&&DriftEstimate.sane(1.01)==1&&DriftEstimate.sane(1.0002)==1.0002,"stored ratio sanitised");
+ MonitorMix m=new MonitorMix();m.backing=1;m.click=0;m.master=1;for(int i=0;i<200;i++)m.mix(40000,-40000,0);check(Math.abs(m.left())<=29204&&Math.abs(m.right())<=29204,"headphone limiter protects ears");
+ check(MonitorMix.clampLevel(9)==1.5f&&MonitorMix.clampLevel(-1)==0&&MonitorMix.clampLevel(Float.NaN)==1,"level clamp");
+ System.out.println("PASS: B3/B4/B6/B8/B10/B14 regression guards, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
+}}'''
+with tempfile.TemporaryDirectory() as d:
+    t = Path(d) / 'RegressionTest.java'; t.write_text(code)
+    names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness']
+    subprocess.run(['java', '-jar', sys.argv[1], '-8', '-nowarn', '-d', d, str(t), *[str(src / (n + '.java')) for n in names]], check=True)
+    subprocess.run(['java', '-cp', d, 'com.jammi.studio.RegressionTest'], check=True)
