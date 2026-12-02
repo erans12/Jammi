@@ -42,10 +42,13 @@ jobs:
       - name: Restore signing key
         env:
           KEYSTORE_B64: ${{ secrets.JAMMI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.JAMMI_KS_PASS }}
         run: |
           test -n "$KEYSTORE_B64" || { echo "Missing secret JAMMI_KEYSTORE_B64"; exit 1; }
           printf %s "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/jammi.jks" || { echo "Secret JAMMI_KEYSTORE_B64 is not valid base64 (length ${#KEYSTORE_B64}, expected about 3576)"; exit 1; }
           echo "JAMMI_KEYSTORE=$RUNNER_TEMP/jammi.jks" >> "$GITHUB_ENV"
+          echo "keystore bytes: $(wc -c < "$RUNNER_TEMP/jammi.jks")  sha256 prefix: $(sha256sum "$RUNNER_TEMP/jammi.jks" | cut -c1-16)  secret length: ${#KEYSTORE_B64}"
+          echo "password secret length: ${#KS_PASS}"
 
       - name: Build, test and sign
         env:
