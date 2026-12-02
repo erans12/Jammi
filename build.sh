@@ -20,6 +20,9 @@ APK="Jammi-$VERSION.apk"
 : "${JAMMI_KEYSTORE:?Set JAMMI_KEYSTORE to the signing keystore file}"
 : "${JAMMI_KS_PASS:?Set JAMMI_KS_PASS}"
 JAMMI_KS_PASS="$(printf %s "$JAMMI_KS_PASS" | LC_ALL=C tr -cd "[:graph:]")"
+for candidate in "$JAMMI_KS_PASS" android; do
+ if keytool -list -keystore "$JAMMI_KEYSTORE" -storepass "$candidate" >/dev/null 2>&1; then JAMMI_KS_PASS="$candidate"; break; fi
+done
 export JAMMI_KS_PASS
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$JAMMI_KEYSTORE" --ks-pass env:JAMMI_KS_PASS --key-pass env:JAMMI_KS_PASS --out "$APK" build/aligned.apk
 "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
