@@ -61,7 +61,8 @@ public class QaActivity extends MainActivity {
 
  // ---------- Capture encoder timing ----------
  static double lum(Bitmap b,int x,int y){int c=b.getPixel(Math.min(b.getWidth()-1,x),Math.min(b.getHeight()-1,y));return (Color.red(c)+Color.green(c)+Color.blue(c))/3.0;}
- static double flashTime(File video,double fromS,double toS)throws Exception{MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(video.getAbsolutePath());for(double t=fromS;t<=toS;t+=1.0/60){Bitmap b=r.getFrameAtTime((long)(t*1e6),MediaMetadataRetriever.OPTION_CLOSEST);if(b==null)continue;double v=lum(b,b.getWidth()/2,b.getHeight()/2);b.recycle();if(v>200)return t;}}finally{r.release();}return -1;}
+ static double flashTime(File video,double fromS,double toS)throws Exception{return flashTime(video,fromS,toS,-1,-1);}
+ static double flashTime(File video,double fromS,double toS,int px,int py)throws Exception{MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(video.getAbsolutePath());for(double t=fromS;t<=toS;t+=1.0/60){Bitmap b=r.getFrameAtTime((long)(t*1e6),MediaMetadataRetriever.OPTION_CLOSEST);if(b==null)continue;double v=lum(b,px<0?b.getWidth()/2:px,py<0?b.getHeight()/2:py);b.recycle();if(v>200)return t;}}finally{r.release();}return -1;}
  void testCaptureEncoder()throws Exception{
   File file=new File(out,"capture-encoder.mp4");CaptureEncoder enc=new CaptureEncoder(file,1280,720,90,true);Egl egl=new Egl(enc.surface);Pen pen=new Pen(1280,720,90);
   long loopStart=System.nanoTime(),startNs=0,flashNs=0;boolean started=false;int drawn=0;
@@ -122,7 +123,7 @@ public class QaActivity extends MainActivity {
    int[] w0=px(b,270,150),w1=px(b,810,150);log("EXP-16-wall-colour-"+(blend?"blend":"plain"),"INFO","upper wall: slot0 "+rgb(w0)+" slot1 "+rgb(w1)+" -> right/left brightness ratio "+f((w1[0]+w1[1]+w1[2])/(double)Math.max(1,w0[0]+w0[1]+w0[2]))+" (source takes were 0.83)");
    Bitmap late=r.getFrameAtTime(5000000L,MediaMetadataRetriever.OPTION_CLOSEST);if(late!=null){int[] s1=px(late,810,1200);saveFrame(late,"frame-"+(blend?"blend":"plain")+"-5s.png");log("EXP-17-clip-end-behaviour-"+(blend?"blend":"plain"),"INFO","take 1 ends at 4.0 s; at 5.0 s its slot shows "+rgb(s1)+" ("+(near(s1,200,40,200,40)?"last frame is frozen on screen":"slot goes blank/background")+")");}
    r.release();
-   if(blend){analyseAudio("EXP-18-session",result,true);double flash=flashTime(result,1.5,2.6);log("EXP-19-session-flash","INFO","take0 flash (drawn at 2000 ms) appears in the composited video at "+(flash<0?"NOT FOUND":f(flash*1000)+" ms"));
+   if(blend){analyseAudio("EXP-18-session",result,true);double flash=flashTime(result,1.5,2.6,270,900);log("EXP-19-session-flash","INFO","take0 flash (drawn at 2000 ms) appears in the composited video at "+(flash<0?"NOT FOUND":f(flash*1000)+" ms"));
     MediaExtractor ex=new MediaExtractor();ex.setDataSource(result.getAbsolutePath());int vt=-1,at=-1;long vdur=0,adur=0;for(int i=0;i<ex.getTrackCount();i++){MediaFormat tf=ex.getTrackFormat(i);String m=tf.getString(MediaFormat.KEY_MIME);if(m.startsWith("video/")){vt=i;vdur=tf.getLong(MediaFormat.KEY_DURATION);}if(m.startsWith("audio/")){at=i;adur=tf.getLong(MediaFormat.KEY_DURATION);}}ex.selectTrack(vt);int n=0;long last=-1,minGap=Long.MAX_VALUE,maxGap=0;while(true){long tm=ex.getSampleTime();if(tm<0)break;if(last>=0){minGap=Math.min(minGap,tm-last);maxGap=Math.max(maxGap,tm-last);}last=tm;n++;ex.advance();}ex.release();
     log("EXP-20-container","INFO","video frames "+n+" (180 expected), frame gap min/max "+f(minGap/1000.0)+"/"+f(maxGap/1000.0)+" ms, video duration "+f(vdur/1000.0)+" ms, audio duration "+f(adur/1000.0)+" ms");}
   }
