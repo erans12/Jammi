@@ -59,7 +59,8 @@ final class VideoExport {
             long trim = Math.max(0, -leadMs * 48);
             if (delay <= padding) padding -= delay; else { trim += delay - padding; padding = 0; }
             long skip = Math.min(trim, audio.frames());
-            long total = padding + audio.frames() - skip;
+            // Silence of the same length at the end keeps audio and video durations equal.
+            long total = padding + audio.frames() - skip + delay;
             short[] block = new short[4096 * channels];
             while (skip > 0) { int n = audio.read(block, (int) Math.min(4096, skip)); if (n <= 0) break; skip -= n; }
 
