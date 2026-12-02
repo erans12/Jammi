@@ -55,7 +55,18 @@ public static void main(String[] a)throws Exception{
  check(DriftEstimate.sane(Double.NaN)==1&&DriftEstimate.sane(1.01)==1&&DriftEstimate.sane(1.0002)==1.0002,"stored ratio sanitised");
  MonitorMix m=new MonitorMix();m.backing=1;m.click=0;m.master=1;for(int i=0;i<200;i++)m.mix(40000,-40000,0);check(Math.abs(m.left())<=29204&&Math.abs(m.right())<=29204,"headphone limiter protects ears");
  check(MonitorMix.clampLevel(9)==1.5f&&MonitorMix.clampLevel(-1)==0&&MonitorMix.clampLevel(Float.NaN)==1,"level clamp");
- System.out.println("PASS: B3/B4/B6/B8/B10/B14 regression guards, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
+ // B5: limiter quality measured directly (the headphone path uses it without normalisation)
+ {TruePeakLimiter l=new TruePeakLimiter(-1,120);int n=48000*2;double[] y=new double[n];for(int i=0;i<n;i++){float x=(float)(58000*Math.sin(2*Math.PI*1000*i/48000.0));l.process(x,x);y[i]=l.left;}
+  double sc=0,ss=0;int a0=48000,mm=48000;for(int i=a0;i<a0+mm;i++){double ph=2*Math.PI*1000*i/48000.0;sc+=y[i]*Math.cos(ph);ss+=y[i]*Math.sin(ph);}sc*=2.0/mm;ss*=2.0/mm;double res=0,fund=0;for(int i=a0;i<a0+mm;i++){double ph=2*Math.PI*1000*i/48000.0;double fv=sc*Math.cos(ph)+ss*Math.sin(ph);fund+=fv*fv;res+=(y[i]-fv)*(y[i]-fv);}double thd=10*Math.log10(res/fund);
+  check(thd<-50,"B5 limiter THD+N at +6 dB over the ceiling: "+thd);}
+ {TruePeakLimiter l=new TruePeakLimiter(-1,120);int n=48000*3;float[] y=new float[n];for(int i=0;i<n;i++){float x=(float)((i<24000?120000:8000)*Math.sin(2*Math.PI*300*i/48000.0));l.process(x,x);y[i]=l.left;}
+  int lat=TruePeakLimiter.LATENCY;int back=-1;for(int i=24000+lat;i+480<n;i+=480){double pk=0;for(int q=i;q<i+480;q++)pk=Math.max(pk,Math.abs(y[q]));if(pk>8000*Math.pow(10,-1/20.0)){back=i-24000-lat;break;}}
+  check(back>=0&&back<=48000*.3,"B5 limiter recovers within 300 ms after an overload burst: "+back/48.0+" ms");}
+ {java.util.Random r=new java.util.Random(4);double z1=0,z2=0,z3=0,z4=0;TruePeakLimiter l=new TruePeakLimiter(-1.3,120);int n=48000*3;float[] y=new float[n];
+  for(int i=0;i<n;i++){double w=r.nextGaussian();z1+=.6*(w-z1);z2+=.6*(z1-z2);z3+=.6*(z2-z3);z4+=.6*(z3-z4);double x=z4*90000+(i%4800<20?150000:0)+(i%9600<2400?60000*Math.sin(2*Math.PI*8000*i/48000.0):0);l.process((float)x,(float)-x);y[i]=l.left;}
+  double worstTp=0;for(int i=64;i<n-64;i++){worstTp=Math.max(worstTp,Math.abs(y[i]));for(int k=1;k<16;k++){double t=k/16.0,s2=0;for(int q=-48;q<=48;q++){double dd=t-q;double w=.42+.5*Math.cos(Math.PI*dd/49)+.08*Math.cos(2*Math.PI*dd/49);s2+=y[i+q]*Math.sin(Math.PI*dd)/(Math.PI*dd)*w;}worstTp=Math.max(worstTp,Math.abs(s2));}}
+  check(20*Math.log10(worstTp/32768)<=-1.0,"B5 limiter (export ceiling -1.3) true peak on hostile material 15-20 dB over, 16x reference: "+20*Math.log10(worstTp/32768)+" dBTP");}
+ System.out.println("PASS: B3/B4/B6/B8/B10/B14 regression guards, B5 limiter THD/recovery/true peak, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
 }}'''
 with tempfile.TemporaryDirectory() as d:
     t = Path(d) / 'RegressionTest.java'; t.write_text(code)
