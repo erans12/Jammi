@@ -53,6 +53,7 @@ python3 tests/test_routes_deferred.py "$ECJ_JAR"
 python3 tests/test_video_timing.py "$ECJ_JAR"
 
 python3 tests/test_regressions.py "$ECJ_JAR"
+python3 tests/test_smartmix.py "$ECJ_JAR"
 
 # Numeric acceptance gate for the QA-report bugs (independent meters, see qa/jvm/QaCompare.java).
 qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare | tee build/qa-compare.txt

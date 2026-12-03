@@ -13,5 +13,5 @@ static void check(boolean ok,String m){if(!ok)throw new AssertionError(m);}publi
 '''
 with tempfile.TemporaryDirectory() as d:
  f=Path(d)/'VersionsTest.java';f.write_text(code)
- subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(f),*[str(root/'src/com/jammi/studio'/n) for n in ['LiveMixer.java','StudioAudio.java','Pcm.java']]],check=True)
+ subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(f),*[str(root/'src/com/jammi/studio'/n) for n in ['LiveMixer.java','StudioAudio.java','Pcm.java','SmartMix.java','Loudness.java']]],check=True)
  subprocess.run(['java','-cp',d,'com.jammi.studio.VersionsTest'],check=True)

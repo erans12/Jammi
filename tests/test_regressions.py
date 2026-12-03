@@ -66,10 +66,19 @@ public static void main(String[] a)throws Exception{
   for(int i=0;i<n;i++){double w=r.nextGaussian();z1+=.6*(w-z1);z2+=.6*(z1-z2);z3+=.6*(z2-z3);z4+=.6*(z3-z4);double x=z4*90000+(i%4800<20?150000:0)+(i%9600<2400?60000*Math.sin(2*Math.PI*8000*i/48000.0):0);l.process((float)x,(float)-x);y[i]=l.left;}
   double worstTp=0;for(int i=64;i<n-64;i++){worstTp=Math.max(worstTp,Math.abs(y[i]));for(int k=1;k<16;k++){double t=k/16.0,s2=0;for(int q=-48;q<=48;q++){double dd=t-q;double w=.42+.5*Math.cos(Math.PI*dd/49)+.08*Math.cos(2*Math.PI*dd/49);s2+=y[i+q]*Math.sin(Math.PI*dd)/(Math.PI*dd)*w;}worstTp=Math.max(worstTp,Math.abs(s2));}}
   check(20*Math.log10(worstTp/32768)<=-1.0,"B5 limiter (export ceiling -1.3) true peak on hostile material 15-20 dB over, 16x reference: "+20*Math.log10(worstTp/32768)+" dBTP");}
- System.out.println("PASS: B3/B4/B6/B8/B10/B14 regression guards, B5 limiter THD/recovery/true peak, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
+ // 0.9.8 P0: phone reports SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME, but encoder surfaces get MONOTONIC stamps
+ // (documented TIMESTAMP_BASE_DEFAULT behaviour). After 3 h of deep sleep, boot time = monotonic + 3 h.
+ {long sleep=3L*3600*1000000000L;long mono=50L*3600*1000000000L,boot=mono+sleep;long requested=mono;int legacy=0,fixed=0;FrameClock fc=new FrameClock();
+  for(int i=0;i<150;i++){long frameMono=mono+i*33_333_333L;long nowMono=frameMono+40_000_000L,nowBoot=nowMono+sleep;
+   if(FrameClock.legacyAccepts(frameMono,true,nowMono,nowBoot,requested))legacy++;if(fc.toMonotonic(frameMono,nowMono,nowBoot)>=requested)fixed++;}
+  check(legacy==0,"reproduction: 0.9.7 predicate must reject every frame in this situation (got "+legacy+")");
+  check(fixed==150&&fc.base()==FrameClock.Base.MONOTONIC,"fixed clock accepts all 150 frames as MONOTONIC: "+fixed+" "+fc.base());
+  FrameClock fb=new FrameClock();long frameBoot=boot+5_000_000L;check(fb.toMonotonic(frameBoot,mono+45_000_000L,boot+45_000_000L)==mono+5_000_000L&&fb.base()==FrameClock.Base.BOOTTIME,"boot-time stamps are converted");
+  FrameClock fs=new FrameClock();check(fs.toMonotonic(mono,mono+30_000_000L,mono+40_000_000L)==mono,"no sleep: either base works");}
+ System.out.println("PASS: 0.9.8 encoder timestamp-base fix (0.9.7 failure reproduced, 150/150 frames now kept); B3/B4/B6/B8/B10/B14 regression guards, B5 limiter THD/recovery/true peak, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
 }}'''
 with tempfile.TemporaryDirectory() as d:
     t = Path(d) / 'RegressionTest.java'; t.write_text(code)
-    names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness']
+    names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness', 'FrameClock']
     subprocess.run(['java', '-jar', sys.argv[1], '-8', '-nowarn', '-d', d, str(t), *[str(src / (n + '.java')) for n in names]], check=True)
     subprocess.run(['java', '-cp', d, 'com.jammi.studio.RegressionTest'], check=True)

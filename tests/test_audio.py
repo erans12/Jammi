@@ -15,6 +15,7 @@ public class AudioChecks {
  static final int RATE=48000; ArrayList<Take> takes=new ArrayList<>();String preset="Dry";float effectMix=1;int bpm=90;
  static class Take implements LiveMixer.Source {public Pcm audio(){return data;}public float gain(){return gain;}public boolean muted(){return mute||archived||excluded;}public int offsetMs(){return offset;}float reverb=0;Pcm data;float gain=1;int offset=0;boolean mute=false,archived=false,excluded=false;public float reverb(){return reverb;}}
  static void check(boolean x,String m){if(!x)throw new AssertionError(m);}
+ void applySmartMix(){} // Smart Mix is measured in test_smartmix.py; here takes are plain sources
  short[] raw(){Mastering.Renderer r=mixRenderer(takes);r.start();short[] out=new short[(int)r.frames()*2];float[] f=new float[2];for(int i=0;i<r.frames();i++){r.next(f);out[i*2]=(short)Math.round(f[0]);out[i*2+1]=(short)Math.round(f[1]);}return out;}
 '''+method(' int mixLength(')+method(' Mastering.Renderer mixRenderer(')+'''
  public static void main(String[] args)throws Exception{AudioChecks a=new AudioChecks();
@@ -35,6 +36,6 @@ public class AudioChecks {
 }'''
 with tempfile.TemporaryDirectory() as folder:
  f=Path(folder)/'AudioChecks.java';f.write_text(body)
- names=['StudioAudio.java','LiveMixer.java','Pcm.java','PcmStream.java','Mastering.java','Loudness.java','TruePeakLimiter.java','Wav.java']
+ names=['SmartMix.java','StudioAudio.java','LiveMixer.java','Pcm.java','PcmStream.java','Mastering.java','Loudness.java','TruePeakLimiter.java','Wav.java']
  subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',folder,str(f),*[str(source.parent/n) for n in names]],check=True)
  subprocess.run(['java','-cp',folder,'com.jammi.studio.AudioChecks'],check=True)

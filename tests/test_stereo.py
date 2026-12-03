@@ -15,5 +15,5 @@ public class StereoTest {
 }'''
 with tempfile.TemporaryDirectory() as d:
  test=Path(d)/'StereoTest.java';test.write_text(code)
- subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(test),*[str(root/'src/com/jammi/studio'/f) for f in ['LiveMixer.java','StudioAudio.java','ClickTrack.java','Pcm.java']]],check=True)
+ subprocess.run(['java','-jar',sys.argv[1],'-8','-nowarn','-d',d,str(test),*[str(root/'src/com/jammi/studio'/f) for f in ['LiveMixer.java','StudioAudio.java','ClickTrack.java','Pcm.java','SmartMix.java','Loudness.java']]],check=True)
  subprocess.run(['java','-cp',d,'com.jammi.studio.StereoTest'],check=True)
