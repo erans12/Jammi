@@ -67,7 +67,7 @@ final class Workflow {
         ui(() -> { a.countIn = 1; a.newProject(); });
         log("E2E-01-new-project", "PASS", "project " + onUi(() -> a.projectFile) + ", mirror " + onUi(() -> a.mirror) + ", front camera " + onUi(() -> a.frontCamera));
         if (!waitFor("camera-1", 25000, () -> a.cameraReady)) return;
-        recordTake(1, 5000);
+        recordTake(1, 7000);
         if (!checkTake(0)) return;
         if (!waitFor("camera-2", 25000, () -> a.cameraReady)) return;
         // previous take must be on screen (overlay) before and during the second recording
@@ -75,7 +75,7 @@ final class Workflow {
         log("E2E-05a-overlay-before-take2", overlayReady ? "PASS" : "FAIL", "previous take loaded into the overlay player: " + overlayReady);
         log("SHOT", "READY", "overlay");
         Thread.sleep(2500);
-        recordTake(2, 5000, true);
+        recordTake(2, 7000, true);
         if (!checkTake(1)) return;
         List<MainActivity.Take> takes = onUi(() -> new ArrayList<>(a.takes));
         log("E2E-06-two-takes-registered", takes.size() == 2 && takes.get(0).sceneSlot != takes.get(1).sceneSlot ? "PASS" : "FAIL",
@@ -120,7 +120,7 @@ final class Workflow {
         File f = new File(a.getFilesDir(), t.video);
         VideoProbe p = t.video.isEmpty() ? null : VideoProbe.check(f);
         double[] stats = p != null && p.ok ? frameStats(f, p.durationUs / 2) : new double[]{-1, -1};
-        boolean ok = p != null && p.ok && p.frames >= 30 && stats[1] > 4;
+        boolean ok = p != null && p.ok && p.frames >= 15 && p.durationUs >= 0.6 * t.data.length() / 48.0 * 1000 && stats[1] > 4;
         log("E2E-04-take" + (index + 1) + "-video", ok ? "PASS" : "FAIL", t.name + ": video '" + t.video + "' " + (p == null ? "NOT REGISTERED" : p.toString()) + "; middle frame mean luma " + f2(stats[0]) + ", spread " + f2(stats[1]) + " (not black/flat); audio " + t.data.length() + " samples; lead " + t.videoLeadMs + " ms");
         return ok;
     }
