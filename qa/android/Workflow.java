@@ -95,15 +95,16 @@ final class Workflow {
         if (!waitFor("recording-" + n, 15000, () -> a.recording)) return;
         Thread.sleep(1500);
         if (checkOverlayDuringRecording) {
+            Thread.sleep(1500); // the backing transport starts after the microphone is verified
             long p0 = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.players.size() > 0 ? (long) a.sessionVisuals.players.get(0).getCurrentPosition() : -1L);
             Thread.sleep(1500);
             long p1 = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.players.size() > 0 ? (long) a.sessionVisuals.players.get(0).getCurrentPosition() : -1L);
             boolean visible = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.views.size() > 0 && a.sessionVisuals.views.get(0).getVisibility() == android.view.View.VISIBLE && a.sessionVisuals.views.get(0).isAttachedToWindow());
-            log("E2E-05-previous-take-visible-while-recording", visible && p1 > p0 ? "PASS" : "FAIL", "overlay view visible=" + visible + ", previous take's video position advanced " + p0 + " -> " + p1 + " ms while recording take " + n);
+            log("E2E-05-previous-take-visible-while-recording", visible && p1 - p0 >= 700 && p1 - p0 <= 2500 ? "PASS" : "FAIL", "overlay view visible=" + visible + ", previous take's video position advanced " + p0 + " -> " + p1 + " ms while recording take " + n);
             log("SHOT", "READY", "recording2");
             Thread.sleep(2000);
         }
-        Thread.sleep(Math.max(0, ms - 3000));
+        Thread.sleep(Math.max(0, ms - (checkOverlayDuringRecording ? 4500 : 3000)));
         ui(() -> a.stopAll());
         waitFor("capture-end-" + n, 20000, () -> !a.captureWorking && !a.recording);
         Thread.sleep(800);
