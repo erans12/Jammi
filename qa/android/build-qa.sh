@@ -17,5 +17,5 @@ build() { # name manifest extra-src rename
   "$ANDROID_BUILD_TOOLS/apksigner" sign --ks $B/qa.jks --ks-pass pass:qa-pass --key-pass pass:qa-pass --out $B/$n.apk $B/$n/a.apk
 }
 build app AndroidManifest.xml "" ""
-build qa qa/android/AndroidManifest.xml qa/android/QaActivity.java com.jammi.qa
+build qa qa/android/AndroidManifest.xml "qa/android/QaActivity.java qa/android/Workflow.java" com.jammi.qa
 ls -l $B/*.apk

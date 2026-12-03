@@ -19,6 +19,31 @@ sleep 2; kill $LC 2>/dev/null
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files >/dev/null 2>&1
 echo "=========== QA RESULTS ==========="; grep -o "QA|.*" $OUT/qa-log.txt
 grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish within 7.5 min"
+# ---- Part 1b: real workflow (record, keep, overdub, preview, export), restart, 0.9.6 project ----
+run_mode() { # mode timeout-seconds
+  adb shell am force-stop com.jammi.qa; sleep 1
+  adb logcat -c
+  adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E *:S > $OUT/$1-log.txt &
+  local LC=$!
+  adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity --es mode $1 >/dev/null
+  local shots=0
+  for i in $(seq 1 $(( $2 / 2 ))); do
+    n=$(grep -c "|SHOT|READY|" $OUT/$1-log.txt 2>/dev/null); n=${n:-0}
+    while [ "$shots" -lt "$n" ]; do shots=$((shots+1)); name=$(grep "|SHOT|READY|" $OUT/$1-log.txt | sed -n "${shots}p" | sed 's/.*READY|//' | tr -d '\r'); sleep 1; adb exec-out screencap -p > "$OUT/$1-$name.png"; done
+    grep -q "E2E-DONE-$1" $OUT/$1-log.txt 2>/dev/null && break
+    sleep 2
+  done
+  sleep 1; kill $LC 2>/dev/null
+  echo "=========== $1 ==========="; grep -o "QA|.*" $OUT/$1-log.txt | grep -v "|SHOT|"
+  grep -q "E2E-DONE-$1" $OUT/$1-log.txt || echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
+  grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
+  echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -40
+}
+run_mode e2e1 420
+run_mode e2e2 300
+run_mode legacy 300
+adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
+
 # ---- Part 2: real app stability ----
 adb logcat -c; adb logcat -v time > $OUT/app-log.txt &
 LC=$!

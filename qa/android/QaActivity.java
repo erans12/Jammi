@@ -7,7 +7,8 @@ public class QaActivity extends MainActivity {
  File out;FrameLayout qaRoot;
  static void log(String id,String status,String msg){Log.i(TAG,"QA|"+id+"|"+status+"|"+msg);}
  static String f(double v){return String.format(Locale.US,"%.2f",v);}
- @Override public void onCreate(Bundle b){super.onCreate(b);out=getExternalFilesDir("qa");out.mkdirs();new Thread(this::runAll,"QA").start();}
+ @Override public void onCreate(Bundle b){super.onCreate(b);out=getExternalFilesDir("qa");out.mkdirs();String mode=getIntent().getStringExtra("mode");if(mode==null)mode="engine";final String m=mode;new Thread(()->{if(m.equals("engine"))runAll();else new Workflow(this).run(m);},"QA").start();}
+ @Override public void startActivityForResult(android.content.Intent intent,int code){log("UI-intercept","INFO","app asked to open "+intent.getAction()+" (request "+code+"); the save dialog is skipped in the test");}
  void runAll(){
   try{Thread.sleep(2500);}catch(Exception e){}
   step("memory",this::testMemory);
