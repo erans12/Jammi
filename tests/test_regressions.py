@@ -40,6 +40,10 @@ ve = (src / 'VideoExport.java').read_text()
 check('aacDelayFrames' in ve and 'videoScale' in ve, 'B2/B8: VideoExport must compensate AAC priming and clock ratio')
 check('videoScale' in (src / 'SessionExport.java').read_text() and 'videoScale' in (src / 'SessionVisuals.java').read_text(), 'B8: composite export and live preview must use the clock ratio')
 check('drift.add(' in main and 't.videoScale=clockScale' in main, 'B8: capture must measure the clock ratio')
+# 0.9.8: 0.9.7 made playAll()/review() pass an empty buffer; startPlayback returned before playing anything
+sp = method(main, ' void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done,long prefix,long warmup){')
+check('!liveMix' in sp.split('return;')[0], '0.9.8: streamed preview playback must not be skipped as "empty"')
+check('liveMix=true' in method(main, ' void playAll(){') and 'liveMix=true' in method(main, ' void review(Take t){'), 'preview and single-take review stream the live mix')
 if fails:
     print('\n'.join('FAIL ' + f for f in fails)); sys.exit(1)
 

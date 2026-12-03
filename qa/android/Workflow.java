@@ -234,7 +234,10 @@ final class Workflow {
 
     // ---------------------------------------------------------------- phase 2: after a process restart
     void phase2() throws Exception {
-        if (!waitFor("reopen-load", 15000, () -> a.takes.size() == 2)) return;
+        String project = onUi(() -> a.projectFile);
+        log("E2E-09-restart", "INFO", "process was force-stopped and relaunched; opening the last project from the Projects page: " + project);
+        ui(() -> a.openProject(project));
+        if (!waitFor("reopen-load", 15000, () -> a.takes.size() == 2 && !a.busy)) return;
         List<MainActivity.Take> takes = onUi(() -> new ArrayList<>(a.takes));
         int withVideo = 0;
         for (MainActivity.Take t : takes) if (!t.video.isEmpty() && VideoProbe.check(new File(a.getFilesDir(), t.video)).ok) withVideo++;

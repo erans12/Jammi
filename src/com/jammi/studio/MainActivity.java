@@ -188,7 +188,7 @@ public class MainActivity extends Activity {
  void startPlayback(short[] data){startPlayback(data,false,false,null);}
  void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done){startPlayback(data,clicks,extend,done,0,0);}
  void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done,long prefix,long warmup){applySmartMix();
-  if(data.length==0&&!clicks&&!extend)return;transportPrefix=prefix;transportWarmup=warmup;playbackWorking=true;playing=true;clickTransport=clicks;lastVisualBeat=-1;
+  if(data.length==0&&!clicks&&!extend&&!liveMix){Diag.log("playback","nothing-to-play");return;}transportPrefix=prefix;transportWarmup=warmup;playbackWorking=true;playing=true;clickTransport=clicks;lastVisualBeat=-1;
   final boolean streamingMix=liveMix;liveMix=false;final long streamLength=liveLength;final Take[] tracks=takes.toArray(new Take[0]);final LiveMixer live=new LiveMixer(tracks);live.bpm=bpm;final MonitorMix monitor=new MonitorMix();
   final int tempo=bpm,meter=beatsPerBar;final RecordingRoute route=recordingRoute;final boolean communication=route!=null&&route.communication;
   Diag.log("playback","request","extend",extend,"clicks",clicks);new Thread(()->{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);Diag.log("playback","thread");AudioTrack at=null;boolean complete=false;String failure=null;try{
