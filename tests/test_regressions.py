@@ -75,10 +75,12 @@ public static void main(String[] a)throws Exception{
   check(fixed==150&&fc.base()==FrameClock.Base.MONOTONIC,"fixed clock accepts all 150 frames as MONOTONIC: "+fixed+" "+fc.base());
   FrameClock fb=new FrameClock();long frameBoot=boot+5_000_000L;check(fb.toMonotonic(frameBoot,mono+45_000_000L,boot+45_000_000L)==mono+5_000_000L&&fb.base()==FrameClock.Base.BOOTTIME,"boot-time stamps are converted");
   FrameClock fs=new FrameClock();check(fs.toMonotonic(mono,mono+30_000_000L,mono+40_000_000L)==mono,"no sleep: either base works");}
+ {long t0=System.nanoTime();LiveMixer mx=new LiveMixer(new LiveMixer.Source[0]);mx.render(0,"Hall",1);check((System.nanoTime()-t0)<200_000_000L,"0.9.8: creating the first mixer is instant (0.9.7 blocked the recording thread up to 17 s on the emulator)");
+  check(Math.abs(StudioAudio.Reverb.calibrate(false)-StudioAudio.Reverb.ROOM_SCALE)<1e-4&&Math.abs(StudioAudio.Reverb.calibrate(true)-StudioAudio.Reverb.HALL_SCALE)<1e-4,"stored reverb calibration matches a fresh calibration");}
  System.out.println("PASS: 0.9.8 encoder timestamp-base fix (0.9.7 failure reproduced, 150/150 frames now kept); B3/B4/B6/B8/B10/B14 regression guards, B5 limiter THD/recovery/true peak, memory-mapped PCM, async journal sync, drift estimate, headphone limiter");
 }}'''
 with tempfile.TemporaryDirectory() as d:
     t = Path(d) / 'RegressionTest.java'; t.write_text(code)
-    names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness', 'FrameClock']
+    names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness', 'FrameClock', 'LiveMixer', 'StudioAudio', 'SmartMix']
     subprocess.run(['java', '-jar', sys.argv[1], '-8', '-nowarn', '-d', d, str(t), *[str(src / (n + '.java')) for n in names]], check=True)
     subprocess.run(['java', '-cp', d, 'com.jammi.studio.RegressionTest'], check=True)

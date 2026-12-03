@@ -104,7 +104,9 @@ final class StudioAudio {
         final Allpass diffuseA, diffuseB;
         float left, right, energy;
         private final float[] out = new float[8];
-        static final float ROOM_SCALE = calibrate(false), HALL_SCALE = calibrate(true);
+        /** Results of {@link #calibrate} (checked by tests/test_regressions.py): constants, so the first playback
+         * never waits for a calibration run (0.9.7 computed them at first use, which could block for seconds). */
+        static final float ROOM_SCALE = 0.41095164f, HALL_SCALE = 0.44094712f;
 
         Reverb(boolean hall) {
             this(hall, hall ? HALL_SCALE : ROOM_SCALE);
@@ -128,6 +130,7 @@ final class StudioAudio {
 
         /** True while anything can still come out: pre-delay content or a decaying tail. */
         private double stored; // sum of squares of everything held in the delay lines
+        private boolean cleared;
 
         boolean active() { return hold > 0 || stored > 1e-3; }
 
@@ -156,7 +159,7 @@ final class StudioAudio {
                 e += feed * feed;
             }
             energy = e + Math.abs(input);
-            if (stored < 1e-3 && hold == 0) { stored = 0; for (float[] l : line) java.util.Arrays.fill(l, 0f); java.util.Arrays.fill(lowpass, 0f); }
+            if (stored < 1e-3 && hold == 0) { if (!cleared) { for (float[] l : line) java.util.Arrays.fill(l, 0f); java.util.Arrays.fill(lowpass, 0f); cleared = true; } stored = 0; } else cleared = false; // clear once, not every sample
             left = (out[0] - out[1] + out[2] - out[3] + out[4] + out[5] - out[6] - out[7]) * outputScale;
             right = (out[0] + out[1] - out[2] - out[3] + out[4] - out[5] + out[6] - out[7]) * outputScale;
         }
@@ -208,6 +211,7 @@ final class StudioAudio {
         private int hold;
 
         private double stored;
+        private boolean cleared;
 
         boolean active() { return hold > 0 || stored > 1e-3; }
 
@@ -229,7 +233,7 @@ final class StudioAudio {
             left = outA;
             right = outB;
             level = Math.abs(outA) + Math.abs(outB) + Math.abs(input);
-            if (stored < 1e-3 && hold == 0) { stored = 0; java.util.Arrays.fill(a, 0f); java.util.Arrays.fill(b, 0f); hpA = hpB = lpA = lpB = 0; }
+            if (stored < 1e-3 && hold == 0) { if (!cleared) { java.util.Arrays.fill(a, 0f); java.util.Arrays.fill(b, 0f); hpA = hpB = lpA = lpB = 0; cleared = true; } stored = 0; } else cleared = false;
         }
     }
 
