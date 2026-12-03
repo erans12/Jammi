@@ -41,8 +41,8 @@ final class InputReport {
                 j.put("deviceChannels", device.getChannelCount());
                 j.put("silenced", c.isClientSilenced());
                 StringBuilder fx = new StringBuilder();
-                for (AudioEffect.Descriptor e : c.getEffects()) fx.append(e.name).append(';');
-                for (AudioEffect.Descriptor e : c.getClientEffects()) fx.append("client:").append(e.name).append(';');
+                for (android.media.audiofx.AudioEffect.Descriptor e : c.getEffects()) fx.append(e.name).append(';');
+                for (android.media.audiofx.AudioEffect.Descriptor e : c.getClientEffects()) fx.append("client:").append(e.name).append(';');
                 j.put("effects", fx.toString());
                 s.append("\nDevice format: ").append(device.getSampleRate()).append(" Hz, ").append(device.getChannelCount()).append(" ch");
                 if (device.getSampleRate() != ar.getSampleRate()) s.append(" (resampled to ").append(ar.getSampleRate()).append(" Hz)");
