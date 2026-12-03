@@ -23,7 +23,7 @@ grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish 
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
   adb logcat -c
-  adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E *:S > $OUT/$1-log.txt &
+  adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W *:S > $OUT/$1-log.txt &
   local LC=$!
   adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity --es mode $1 >/dev/null
   local shots=0
@@ -37,7 +37,7 @@ run_mode() { # mode timeout-seconds
   echo "=========== $1 ==========="; grep -o "QA|.*" $OUT/$1-log.txt | grep -v "|SHOT|"
   grep -q "E2E-DONE-$1" $OUT/$1-log.txt || echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
-  echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -40
+  echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -40; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
 run_mode e2e1 420
 run_mode e2e2 300
