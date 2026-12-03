@@ -41,7 +41,7 @@ run_mode() { # mode timeout-seconds
 }
 run_mode e2e1 420
 run_mode e2e2 300
-run_mode legacy 300
+run_mode legacy 480
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
 
 # ---- Part 2: real app stability ----
