@@ -1,6 +1,6 @@
 # CLAUDE.md — Jammi
 
-Read this file first, then `HANDOVER.md`. Detailed pipeline notes are in `docs/PIPELINES.md`, build/CI notes in
+Read this file first, then `HANDOVER.md` and `docs/ROADMAP.md` (the owner's prioritised requirements after 0.9.8). Detailed pipeline notes are in `docs/PIPELINES.md`, build/CI notes in
 `docs/BUILD_AND_RELEASE.md`, and the measured QA history in `docs/QA_HISTORY.md`.
 
 ## What Jammi is

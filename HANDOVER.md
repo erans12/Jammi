@@ -184,6 +184,10 @@ Ask the owner about these.
 
 ## 7. Backlog (preserve; nothing here is started)
 
+The owner's full requirement list after 0.9.8 (P0 Preview/diagnostics, P1 video, audio, Smart Mix, P2
+performance, and the deferred redesign and subscription tiers: Free 480p/30 s/watermark, Premium 720p–4K) is in
+`docs/ROADMAP.md` and supersedes the tier ideas below where they differ.
+
 1. **Smart Mix improvements.** Today it has position pan, ±6 dB balance, 70 Hz HPF, a gentle expander
    for noisy takes, light peak control, and a shared room.
    - Possible next steps: per-take tonal EQ matching, de-essing for vocals, instrument-aware presets,
