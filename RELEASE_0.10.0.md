@@ -1,11 +1,13 @@
-# Jammi 0.10.0 — one preview engine, real export quality, export plans, USB microphones, Night Session look
+# Jammi 0.10.0 — one preview engine, real export quality, export plans, USB microphones, Night Session look (GitHub Release `v0.10.0-build15`)
 
 versionCode 25 (0.9.9 was 24), same application ID `com.jammi.studio` and signing key; installs over 0.9.9
 without touching projects. Project JSON: one new optional key per take (`solo`, read with `optBoolean(…, false)`);
 nothing renamed, old projects open unchanged (emulator `legacy` mode builds a 0.9.6-format project and exports it).
 Recordings (PCM/MP4) are never rewritten.
 
-Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the owner's approval is needed).
+Built on branch `claude/nifty-pasteur-jk3moj` at commit `32f3ed9` (includes the 4-take decode-order fix) by a manual run of
+`build-apk.yml` (#15); certificate checked `C2C351FC…1877`; APK `Jammi-0.10.0.apk`, 344,534 bytes. **Not merged into `main`**
+(owner's decision). A stuck queued run (#14, commit `7e3bddf`, without the 4-take fix) may still publish `v0.10.0-build14`: install build15.
 
 ## What changed, compared with 0.9.9
 

@@ -90,6 +90,7 @@ well. Their names must not start with `v`, so they don't trigger a release:
 `git tag -a stable-0.9.8 c454b0d -m "Rollback checkpoint 0.9.8" && git push origin stable-0.9.8`.
 Never delete or rewrite the `checkpoint/*` branches.
 | `v0.9.9-build13` (tag) | 0.9.9 diagnostics build, commit `c6de648` on branch `claude/nifty-pasteur-jk3moj`, built by a manual run of `build-apk.yml` on that branch (`main` not updated yet). Certificate checked: C2C351FC…1877. |
+| `v0.10.0-build15` (tag) | 0.10.0 (versionCode 25), commit `32f3ed9` on branch `claude/nifty-pasteur-jk3moj`, manual run of `build-apk.yml`; certificate checked C2C351FC…1877. Run #14 (commit `7e3bddf`) stayed queued without a runner for an hour and could not be cancelled; if it ever runs it publishes `v0.10.0-build14` from older code. |
 | `dev/0.9.7`, `dev/0.9.8` | Old working branches, already merged. |
 | `qa/0.9.7`, `qa/0.9.8` | Branches used to trigger emulator QA. |
 | `qa/audit` | The independent 0.9.6 QA audit harness. Not merged; contains extra QA code. |
