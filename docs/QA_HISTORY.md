@@ -133,3 +133,19 @@ Smart Mix (JVM):
 - **Video quality and audio quality both need substantial improvement.**
 
 See HANDOVER.md for the next steps.
+
+## 0.9.9 diagnostics stage (2026-12-07)
+
+- JVM: 17/17 `tests/test_*.py` (new `test_diagnostics.py`), numeric gate 25/25.
+- Emulator run 47818083191 (branch `claude/nifty-pasteur-jk3moj`, commit e2137b4): **50 PASS, 0 FAIL**. These are
+  the 38 checks of 0.9.8, unchanged and still passing, plus 12 new diagnostics checks: report, share provider,
+  buttons and copy in e2e1, e2e2 and legacy.
+  - The report built in 0.76–1.36 s (72–105 KB full, 40–63 KB clipboard) with every section, one sync line per
+    take and the new preview events (`review-open`, `player-prepared`, `first-frame`, `visuals-closed`).
+  - The provider returned byte-identical files and refused a project file.
+  - Copy and Share are fully visible at the top of the Export sheet. Save diagnostics still needs scrolling (as
+    in 0.9.8).
+  - Monkey + lifecycle: 0 crashes, 0 ANRs.
+- Owner's screen recording (13:55): Preview starts on the Redmi (both pictures moving, mix audible) and then closes
+  after 0.7–2.5 s. The Record-page overlay then reports `MediaPlayer` errors for Take 6. The cause is not proven
+  yet; the 0.9.9 report logs it. See `RELEASE_0.9.9.md`.
