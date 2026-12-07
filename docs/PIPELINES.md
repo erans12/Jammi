@@ -191,7 +191,28 @@ version as `archived`.
 
 ## 11. Diagnostics
 
-`Diag.log(area, event, k, v, …)` appends JSON lines to `files/diagnostics.log` (rotated at 512 kB) and
-writes to logcat with the tag `JammiDiag`. The areas are `app`, `camera`, `encoder`, `capture`,
-`input`, `take`, `playback`, `composition`, `export`. **Export → Save diagnostics · TXT** lets the owner
-send the log, so ask for it first when anything fails on the phone.
+`Diag.log(area, event, k, v, …)` appends JSON lines to `files/diagnostics.log` (rotated at 512 kB, one older file
+`diagnostics.1.log`) and writes to logcat with the tag `JammiDiag`. `Diag.error(...)` adds a bounded stack trace.
+`Diag.installCrashHandler()` (in `onCreate`) records any uncaught exception as `app crash` before Android ends the
+process. The areas are `app`, `camera`, `encoder`, `capture`, `input`, `take`, `playback`, `composition`,
+`export`, `project`, `mix`.
+
+Since 0.9.9 the owner sends a report without a computer:
+
+- **Copy diagnostics** puts a report of at most 120,000 characters on the clipboard. It keeps the summary and the
+  newest log lines.
+- **Share diagnostics** writes the full report to `cache/diagnostics/Jammi-diagnostics-<time>.txt` and shares it
+  through `DiagnosticsProvider` (authority `<package>.diagnostics`, not exported, read-only, one-time URI grant,
+  serves only those file names).
+- **Save diagnostics · TXT** saves the same full report through `ACTION_CREATE_DOCUMENT`.
+
+Copy and Share sit at the top of the Export sheet and at the bottom of Microphone & sync, which also opens from
+the Projects page. `DiagReport.build` runs on a worker thread. It contains device/OS, session and every take with a
+video probe and A/V coverage (`DiagText.syncSummary`, the same formula as §7), problems, the Preview/playback
+timeline, cameras, audio devices and the last input report, H.264/HEVC codecs with max instances, recent
+`ApplicationExitInfo` exits, the app's own logcat warnings and media lines, and the full Diag log.
+
+Preview events to read first: `composition review-open / review-closed reason=… / review-refused`, per player
+`player-prepared`, `first-frame`, `player-error what/extra`, `surface-destroyed`, `visual-sync`, `visuals-closed`
+(mode `overlay` = Record page, `review` = Watch all takes), plus `app pause/resume/stop-all caller=…` and
+`playback started/ended/failed`.

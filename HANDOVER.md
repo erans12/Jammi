@@ -94,6 +94,11 @@ Ask the owner about these.
     take on TextureViews plus `SEEK_CLOSEST` re-seeks every time drift exceeds 180 ms. Audio comes from
     `playAll()` → `LiveMixer` → `AudioTrack`. See `docs/PIPELINES.md` §8.
   - The exact symptom is **not known yet**: black, frozen, no audio, error toast, or crash.
+  - **Update 2026-12-07 (owner's screen recording, analysed in `RELEASE_0.9.9.md`):** Preview starts. Both
+    pictures move and the mix plays. Then the dialog closes by itself after 0.7–2.5 s, and the Record-page overlay
+    repeatedly shows "Video preview unavailable for Take 6" (a `MediaPlayer` error while the camera and preroll
+    encoder are open). 0.9.9 logs the close reason and the player error details. Ask the owner to reproduce it
+    and tap **Share diagnostics**.
 - **First step:** ask the owner for:
   1. a short screen recording of the failure;
   2. Export → **Save diagnostics** right after it happens (look at the `composition` and `playback`

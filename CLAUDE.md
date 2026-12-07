@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (currently 23 / 0.9.8), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (currently 24 / 0.9.9), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
@@ -58,7 +58,7 @@ tests/                   python-driven JVM regression tests (each compiles the n
 qa/jvm/                  QaCompare numeric acceptance gate (25 checks) + ExportPath shims per version
 qa/android/              emulator harness: QaActivity (engine), Workflow (real end-to-end UI workflow)
 .github/workflows/       build-apk.yml (signed release on main), qa-android.yml (emulator on qa/** branches)
-RELEASE_*.md             per-version notes (0.9.5 … 0.9.8); README.md holds older history (0.8.x–0.9.1)
+RELEASE_*.md             per-version notes (0.9.5 … 0.9.9); README.md holds older history (0.8.x–0.9.1)
 docs/                    PIPELINES.md, BUILD_AND_RELEASE.md, QA_HISTORY.md
 ```
 
@@ -76,7 +76,7 @@ edits. Don't reformat whole files, because that destroys reviewable diffs.
 | Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
 | Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
 | Composition | `Composition` (shared geometry), `SceneLayout`, `SessionVisuals` (live preview / overlay: one `MediaPlayer` per take on `FeatherPreview` TextureViews), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder), `VideoExport` (single take), `BlendColor` |
-| Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`; "Save diagnostics" in the Export sheet) |
+| Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`, crash handler), `DiagReport` (report builder), `DiagText` (pure-Java helpers, JVM-tested), `DiagnosticsProvider` (private read-only share). Copy / Share diagnostics at the top of the Export sheet and in Microphone & sync; Save diagnostics · TXT at the bottom of Export |
 
 ## Build and test
 
