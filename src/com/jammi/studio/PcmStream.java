@@ -28,4 +28,24 @@ interface PcmStream {
             }
         };
     }
+
+    /** The first {@code frames} frames of {@code in} (Free tier length limit). */
+    static PcmStream limit(final PcmStream in, final long frames) {
+        if (frames >= in.frames()) return in;
+        return new PcmStream() {
+            long done;
+
+            public int channels() { return in.channels(); }
+
+            public long frames() { return frames; }
+
+            public int read(short[] destination, int maxFrames) {
+                int n = (int) Math.min(maxFrames, frames - done);
+                if (n <= 0) return 0;
+                n = in.read(destination, n);
+                done += n;
+                return n;
+            }
+        };
+    }
 }

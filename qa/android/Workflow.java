@@ -205,6 +205,11 @@ final class Workflow {
         for (short v : audio) rms += (double) v * v;
         rms = Math.sqrt(rms / Math.max(1, audio.length));
         log(id + "-export-file", p.ok && p.width == 1080 && p.height == 1920 && audio.length > 0 ? "PASS" : "FAIL", "export " + p + "; audio " + audio.length / Math.max(1, info[0]) + " frames x " + info[0] + " ch, RMS " + f2(20 * Math.log10(Math.max(1e-9, rms / 32768))) + " dBFS (emulator microphone records near-silence, so audio content is not judged here)");
+        // 0.10 video quality: the export must reach its bitrate (0.9.8 delivered 3.8 of 16 Mbit/s on the Redmi) and carry BT.709 SDR tags
+        boolean rate = p.ok && p.stats.mbps >= 16 * 0.7 && p.stats.mbps <= 16 * 1.3;
+        log(id + "-export-bitrate", rate ? "PASS" : "FAIL", "export video track measured " + p.stats + " (target 16 Mbit/s, accepted 11.2-20.8)");
+        log(id + "-export-colour", "standard 1 range 2 transfer 3".equals(p.colour) ? "PASS" : "FAIL", "export colour tags: " + p.colour + " (expected BT.709=1, limited=2, SDR video=3)");
+        log(id + "-export-frames", p.ok && p.stats.dropped == 0 && Math.abs(p.stats.fps - 30) < 0.5 ? "PASS" : "FAIL", "export frame timing: " + p.stats);
         MediaMetadataRetriever ex = new MediaMetadataRetriever();
         ex.setDataSource(out.getAbsolutePath());
         int good = 0, checks = 0;
@@ -321,6 +326,118 @@ final class Workflow {
         }
         ui(() -> { a.mirror = false; a.save(); });
         diagnostics("E2E-14d");
+        fourTakes();
+        tiers();
+    }
+
+    static void pcm(File f, int seconds, double step) throws Exception {
+        try (FileOutputStream o = new FileOutputStream(f)) {
+            byte[] b = new byte[48000 * 2 * seconds];
+            for (int i = 0; i < b.length; i += 2) { short v = (short) (4000 * Math.sin(i * step)); b[i] = (byte) v; b[i + 1] = (byte) (v >> 8); }
+            o.write(b);
+        }
+    }
+
+    static String takeJson(String name, String pcm, String video, int slot) {
+        return "{\"file\":\"" + pcm + "\",\"name\":\"" + name + "\",\"gain\":1,\"pan\":0,\"reverb\":0,\"offset\":0,\"mute\":false,\"archived\":false,\"partial\":false,\"sceneSlot\":" + slot + ",\"video\":\"" + video + "\",\"videoLeadMs\":0,\"trimFrames\":0}";
+    }
+
+    /** Session export without the 1080p assertions of verifyExport (quality presets). */
+    File exportFile(String id) throws Exception {
+        ui(() -> { a.pendingExport = null; a.exportSession(true); });
+        boolean done = waitFor(id + "-export", 240000, () -> !a.exporting && (a.pendingExport != null || !a.busy));
+        File out = onUi(() -> a.pendingExport);
+        if (!done || out == null || !out.exists()) { log(id + "-export", "FAIL", "no exported file; app message: " + message()); return null; }
+        File copy = new File(a.out, id + "-session.mp4");
+        QaActivity.copy(out, copy);
+        ui(() -> { if (a.reviewingVideo != null) a.reviewingVideo.stopPlayback(); for (android.app.Dialog d : openDialogs()) d.dismiss(); });
+        return copy;
+    }
+
+    // ---------------------------------------------------------------- 4 takes: preview and export (0.10)
+    void fourTakes() throws Exception {
+        File dir = a.getFilesDir();
+        int[][] walls = {{150, 140, 130}, {40, 90, 200}, {60, 170, 80}, {210, 190, 60}};
+        StringBuilder takes = new StringBuilder();
+        for (int k = 0; k < 4; k++) {
+            int[] w = walls[k];
+            QaActivity.synth(new File(dir, "four-" + k + ".mp4"), 1280, 720, 90, 150, (i, p) -> QaActivity.scene(p, false, w[0], w[1], w[2], 60, 70, 80, 600, i));
+            pcm(new File(dir, "four-" + k + ".pcm"), 5, .01 * (k + 1));
+            if (k > 0) takes.append(',');
+            takes.append(takeJson("Take " + (k + 1), "four-" + k + ".pcm", "four-" + k + ".mp4", k));
+        }
+        String json = "{\"sharedStage\":true,\"sceneSlots\":4,\"sceneCuts\":[0,0.25,0.5,0.75,1],\"frontCamera\":true,\"name\":\"Four takes\",\"template\":\"Solo portrait\",\"serial\":4,\"preset\":\"Room\",\"effectMix\":0.3,\"metroOn\":false,\"bpm\":90,\"beatsPerBar\":4,\"takes\":[" + takes + "]}";
+        try (FileOutputStream o = new FileOutputStream(new File(dir, "session-four.json"))) { o.write(json.getBytes("UTF-8")); }
+        ui(() -> a.openProject("session-four.json"));
+        if (!waitFor("four-open", 15000, () -> a.takes.size() == 4 && !a.busy)) return;
+        ui(() -> a.reviewSession());
+        boolean ready = waitFor("four-ready", 15000, () -> visReady(4) && a.playing);
+        long[] p0 = onUi(this::positions); Thread.sleep(1200); long[] p1 = onUi(this::positions);
+        int moving = 0;
+        for (int i = 0; i < Math.min(p0.length, p1.length); i++) if (p1[i] > p0[i]) moving++;
+        long dev = avDeviation(4);
+        log("E2E-16-four-take-preview", ready && moving == 4 && dev >= 0 && dev <= 250 ? "PASS" : "FAIL", "4 takes in Preview: ready=" + ready + ", " + moving + "/4 videos advancing (" + Arrays.toString(p0) + " -> " + Arrays.toString(p1) + "), largest A/V deviation " + dev + " ms, decoder errors " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors));
+        log("SHOT", "READY", "preview-4");
+        Thread.sleep(1500);
+        ui(() -> { a.stopAll(); for (android.app.Dialog d : openDialogs()) d.dismiss(); });
+        Thread.sleep(800);
+        File out = exportFile("E2E-17-four");
+        if (out == null) return;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        r.setDataSource(out.getAbsolutePath());
+        Bitmap f = r.getFrameAtTime(2000000, MediaMetadataRetriever.OPTION_CLOSEST);
+        r.release();
+        int ok = 0; StringBuilder d = new StringBuilder();
+        for (int k = 0; f != null && k < 4; k++) {
+            int[] c = QaActivity.px(f, 135 + 270 * k, 150);
+            if (QaActivity.near(c, walls[k][0], walls[k][1], walls[k][2], 45)) ok++;
+            d.append(" slot ").append(k).append(' ').append(QaActivity.rgb(c)).append(" (want ").append(walls[k][0]).append('/').append(walls[k][1]).append('/').append(walls[k][2]).append(')');
+        }
+        log("E2E-17-four-take-export", ok == 4 ? "PASS" : "FAIL", ok + "/4 slots show their own take:" + d);
+    }
+
+    // ---------------------------------------------------------------- export plans: Free / Premium (0.10, no billing)
+    static double whiteShare(Bitmap b, int[] rect) {
+        int n = 0, white = 0;
+        for (int y = rect[1]; y < rect[1] + rect[3]; y += 2) for (int x = rect[0]; x < rect[0] + rect[2]; x += 2) { int[] c = QaActivity.px(b, x, y); n++; if (c[0] > 200 && c[1] > 200 && c[2] > 200) white++; }
+        return n == 0 ? 0 : white / (double) n;
+    }
+
+    void tiers() throws Exception {
+        File dir = a.getFilesDir();
+        pcm(new File(dir, "long-a.pcm"), 35, .02);
+        pcm(new File(dir, "long-b.pcm"), 35, .05);
+        String json = "{\"sharedStage\":true,\"sceneSlots\":2,\"sceneCuts\":[0,0.5,1],\"frontCamera\":true,\"name\":\"Long\",\"template\":\"Solo portrait\",\"serial\":2,\"preset\":\"Room\",\"effectMix\":0.3,\"metroOn\":false,\"bpm\":90,\"beatsPerBar\":4,\"takes\":[" + takeJson("Take 1", "long-a.pcm", "legacy-a.mp4", 0) + "," + takeJson("Take 2", "long-b.pcm", "legacy-b.mp4", 1) + "]}";
+        try (FileOutputStream o = new FileOutputStream(new File(dir, "session-long.json"))) { o.write(json.getBytes("UTF-8")); }
+        ui(() -> a.openProject("session-long.json"));
+        if (!waitFor("long-open", 15000, () -> a.takes.size() == 2 && !a.busy)) return;
+        android.content.SharedPreferences prefs = a.getSharedPreferences("export", 0);
+        String[][] cases = {{"FREE", "1080p"}, {"PREMIUM", "720p"}, {"DEVELOPER", "480p"}};
+        for (String[] c : cases) {
+            prefs.edit().putString("tier", c[0]).putString("preset", c[1]).commit();
+            ExportPlan plan = onUi(() -> a.exportPlan());
+            File out = exportFile("E2E-18-" + c[0].toLowerCase(Locale.US));
+            if (out == null) continue;
+            VideoProbe p = VideoProbe.check(out);
+            int[] info = new int[2];
+            short[] audio = QaActivity.decodeAudio(out, info);
+            double audioS = audio.length / (double) Math.max(1, info[0]) / 48000.0;
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            r.setDataSource(out.getAbsolutePath());
+            Bitmap f = r.getFrameAtTime(2000000, MediaMetadataRetriever.OPTION_CLOSEST);
+            r.release();
+            double mark = f == null ? -1 : whiteShare(f, ExportPlan.watermarkRect(p.width, p.height));
+            boolean free = c[0].equals("FREE");
+            int wantW = free ? 480 : c[1].equals("720p") ? 720 : 480, wantH = free ? 854 : c[1].equals("720p") ? 1280 : 854;
+            boolean size = p.ok && p.width == wantW && p.height == wantH;
+            boolean length = free ? audioS <= 30.05 && audioS >= 29.9 && p.durationUs <= 30_100_000 : audioS >= 34.5;
+            boolean watermark = free ? mark > .03 : mark >= 0 && mark < .005;
+            double target = VideoSpec.bitrate(wantW, wantH) / 1e6;
+            boolean rate = p.ok && p.stats.mbps >= target * .7 && p.stats.mbps <= target * 1.3;
+            log("E2E-18-" + c[0].toLowerCase(Locale.US) + "-plan", size && length && watermark && rate ? "PASS" : "FAIL", "plan " + plan + ": file " + p.width + "x" + p.height + " (want " + wantW + "x" + wantH + "), video " + p.durationUs / 1000 + " ms, audio " + String.format(Locale.US, "%.2f", audioS) + " s (session 35 s" + (free ? ", Free limit 30 s" : "") + "), watermark white share " + String.format(Locale.US, "%.3f", mark) + (free ? " (want > 0.03)" : " (want < 0.005)") + ", " + p.stats + " (target " + target + " Mbit/s)");
+        }
+        prefs.edit().putString("tier", "DEVELOPER").putString("preset", "1080p").commit();
+        log("E2E-18-estimate", "INFO", "Export sheet estimate for this 35 s project at 1080p: " + ExportPlan.megabytes(ExportPlan.choose(ExportPlan.Tier.DEVELOPER, "1080p", 1280, 1920).estimateBytes(35000)));
     }
 
     // ---------------------------------------------------------------- diagnostics report (0.9.9)

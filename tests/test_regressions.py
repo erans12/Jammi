@@ -92,3 +92,9 @@ with tempfile.TemporaryDirectory() as d:
     names = ['Pcm', 'CaptureJournal', 'DriftEstimate', 'MonitorMix', 'TruePeakLimiter', 'Loudness', 'FrameClock', 'LiveMixer', 'StudioAudio', 'SmartMix']
     subprocess.run(['java', '-jar', sys.argv[1], '-8', '-nowarn', '-d', d, str(t), *[str(src / (n + '.java')) for n in names]], check=True)
     subprocess.run(['java', '-cp', d, 'com.jammi.studio.RegressionTest'], check=True)
+# 0.10 Solo: opt key, never renamed; audio thread reads a flag, not the take list; single-take export copies stay audible
+main10 = (root / 'src/com/jammi/studio/MainActivity.java').read_text()
+assert 'public boolean muted(){return mute||archived||excluded||soloActive&&!solo;}' in main10, 'Solo mutes the other takes in preview, monitoring and export alike'
+assert 't.solo=o.optBoolean("solo",false);' in main10 and '.put("mute",t.mute).put("solo",t.solo)' in main10, 'Solo is an optional JSON key (old projects load with solo off)'
+assert 'c.solo=true;return c;}' in main10, 'single-take export copy is not silenced by another take\'s solo'
+print('PASS: Solo semantics and backward-compatible persistence')

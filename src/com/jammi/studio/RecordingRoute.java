@@ -18,8 +18,16 @@ final class RecordingRoute implements AutoCloseable {
  AudioDeviceInfo microphone, output;
  boolean communication=false, headsetRequested=false, scoRequested=false;
 
+ /** Identity of an explicitly chosen USB / wired microphone (0.10), or null: phone mic or headset mode as before. */
+ final String wanted;
  RecordingRoute(AudioManager m){this(m,null);}
- RecordingRoute(AudioManager m,AudioDeviceInfo p){manager=m;preferred=p;}
+ RecordingRoute(AudioManager m,AudioDeviceInfo p){this(m,p,null);}
+ RecordingRoute(AudioManager m,AudioDeviceInfo p,String input){manager=m;preferred=p;wanted=input==null||input.isEmpty()?null:input;}
+ /** Inputs a musician can pick on their own, independent of the headphones: USB microphones and interfaces (RØDE, DJI and MAONO receivers, class-compliant interfaces) and wired headset mics. Bluetooth stays in headset mode (call audio). */
+ static boolean selectableInput(int t){return t==AudioDeviceInfo.TYPE_USB_DEVICE||t==AudioDeviceInfo.TYPE_USB_HEADSET||t==AudioDeviceInfo.TYPE_WIRED_HEADSET||t==12/*TYPE_USB_ACCESSORY*/;}
+ static String name(String identity){if(identity==null)return "microphone";int i=identity.indexOf(':'),j=i<0?-1:identity.indexOf(':',i+1);return j<0||j+1>=identity.length()?"microphone":identity.substring(j+1);}
+ /** The chosen input among the connected ones: exact identity, else the only device of the same type and name (USB addresses can change after replugging). Never a different microphone. */
+ static AudioDeviceInfo find(AudioDeviceInfo[] inputs,String wanted){if(inputs==null||wanted==null)return null;AudioDeviceInfo same=null;int matches=0;for(AudioDeviceInfo d:inputs){if(!selectableInput(d.getType()))continue;if(identity(d).equals(wanted))return d;String n=d.getProductName()==null?"":d.getProductName().toString();if(wanted.startsWith(d.getType()+":")&&wanted.endsWith(":"+n)&&!n.isEmpty()){same=d;matches++;}}return matches==1?same:null;}
  static boolean bluetooth(int t){return t==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||t==AudioDeviceInfo.TYPE_BLE_HEADSET;}
  static boolean external(int t){return bluetooth(t)||t==AudioDeviceInfo.TYPE_WIRED_HEADSET||t==AudioDeviceInfo.TYPE_USB_HEADSET||t==AudioDeviceInfo.TYPE_USB_DEVICE;}
  static boolean btOutput(int t){return bluetooth(t)||t==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;}
@@ -37,6 +45,13 @@ final class RecordingRoute implements AutoCloseable {
  void prepare(boolean headset,BooleanSupplier cancelled)throws Exception {
   headsetRequested=headset;microphone=null;output=preferred;communication=false;
   manager.clearCommunicationDevice();manager.setMode(AudioManager.MODE_NORMAL);
+  if(wanted!=null){
+   // Explicit USB / wired microphone: media mode (no call processing, no SCO), any output for monitoring.
+   headsetRequested=true;
+   microphone=find(manager.getDevices(AudioManager.GET_DEVICES_INPUTS),wanted);
+   if(microphone==null)throw new IOException("The selected microphone ("+name(wanted)+") is not connected. Reconnect it, or choose Phone microphone in Microphone & sync.");
+   return;
+  }
   if(!headset){
    for(AudioDeviceInfo d:manager.getDevices(AudioManager.GET_DEVICES_INPUTS))
     if(d.getType()==AudioDeviceInfo.TYPE_BUILTIN_MIC){microphone=d;return;}
@@ -154,7 +169,7 @@ final class RecordingRoute implements AutoCloseable {
    }else stableSince=0;
    Thread.sleep(10);
   }
-  throw new IOException(headsetRequested?"Headphone mic not active. Check Bluetooth call audio and reconnect the earbuds, or choose Phone microphone.":"Phone microphone route not active.");
+  throw new IOException(wanted!=null?name(wanted)+" is connected but Android did not route its audio. Reconnect it and retry, or choose Phone microphone.":headsetRequested?"Headphone mic not active. Check Bluetooth call audio and reconnect the earbuds, or choose Phone microphone.":"Phone microphone route not active.");
  }
 
  public void close(){
