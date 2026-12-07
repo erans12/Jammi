@@ -161,6 +161,13 @@ JVM: 20/20 `tests/test_*.py` (new: `test_video_quality`, `test_export_plan`, `te
 | 2 (47831750222) | 813d6b5 | 58 PASS / 19 FAIL | idle overlay kept decoding and stalled export decoders → idle hold, skip unchanged frames, export closes/restores the overlay; 4-take keyframe re-seek loop → 3 s forward-seek limit; ANR count polluted by the QA app |
 | 3 (47839260803) | 67c1372 | 70 PASS / 6 FAIL, 0 crash/ANR | engine harness overlay on an empty stage threw (`addView` index 1 of 0) → `Math.min(1, childCount)` |
 | 4 (47847328116) | d0fe263 | 62 PASS / 7 FAIL, 0 crash/ANR | e2e1/e2e2 export "Decoder stalled: Take 2": the camera reopened after Preview and built the overlay while the export ran → overlay deferred until the export ends (regression guard in `test_regressions.py`) |
+| 5 (47855134572) | e0e2f12 | 68 PASS / 8 FAIL | export passes (`overlay-deferred` logged); a take's picture jumped back to 0 while playing: the stage clock fell back to the wall clock after a 400 ms AudioTrack stall and AudioTrack then reported less → monotonic picture clock per playback (`TransportTiming.Steady`) |
+| 6 (47862380854) | 1cd25e6 | 68 PASS / 5 FAIL | combined Preview and 5/5 repeats pass; paused seek 0.4–0.8 s before its target and idle overlay empty: a late frame was discarded and the next (future) frame held for a clock that does not move → late frames go onto the texture, the first picture is shown even after the target |
+| 7 (47869876009) | 3ff8800 | 70 PASS / 3 FAIL | paused seek 0 ms; idle overlay still empty → frame-available latching kept pending (defensive), `first-frame-slow` diagnostics |
+| 8 (47876187675) | d5b6c62 | 74 PASS / 2 FAIL | `first-frame-slow` showed decodedPts=-1: the overlay seeked right after `start()`, and a flush before the first output loses SPS/PPS → no flush before feeding, csd resubmitted after an early flush |
+| 9 (47883642116) | 2cc9f2b | 74 PASS / 1 FAIL | overlay before take 2 passes; forward catch-up flashed a take back to its keyframe → older frames than the shown picture are released without drawing |
+| 10 (47889871515) | 35309fb | 67 PASS / 2 FAIL | preview checks all pass; export "Decoder stalled" again with the overlay closed: the camera and its preroll encoder had reopened beside the export → export closes the camera too; it reopens afterwards |
+| 11 (47895541139) | 540ca92 | 71 PASS / 1 FAIL, 0 crash/ANR | every export passes, 3× faster (8 s 1080p: 23–25 s instead of 67–74 s); one 1.5 s movement window too short at 0.9–3 fps → 6 s window, as in the repeated-Preview check |
 
 Measured on the emulator (runs 3–4):
 - Preview engine: GL compositor, 0 decoder errors; touch outside keeps it open; restart, pause, Mix over Preview;
@@ -171,7 +178,8 @@ Measured on the emulator (runs 3–4):
   static synthetic scene).
 - Free plan: 480×854, 30.0 s video / 29.99 s audio of a 32 s session, watermark share 0.068. Premium 720p:
   720×1280, full length, no watermark.
-- Export speed (software codecs): 8 s, 2 takes, 1080p blend in 73.5 s (0.11× real time). Not representative of
-  the phone.
+- Export speed (software codecs): 8 s, 2 takes, 1080p blend 67–74 s with the camera open (runs 4–10), 23–25 s with
+  the camera closed during export (run 11: 0.32–0.34× real time); 4 takes 35 s; Free 480p 30 s in 41 s; Premium
+  720p 35 s in 55 s. Not representative of the phone.
 - Preview draws 1–8 fps here (software GL, decode 46–450 ms per frame), so playback A/V sync is INFO only.
 - Monkey + lifecycle: 0 crashes, 0 ANRs.

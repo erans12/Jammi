@@ -13,7 +13,9 @@ Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the o
 |---|---|---|
 | Preview / overlay | One `MediaPlayer` per take, `SEEK_CLOSEST` re-seeks, separate drawing path from export; on the Redmi the dialog closed itself and the overlay reported player errors | `StageCompositor`: one TextureView + one GL context, one `MediaCodec` decoder per take through `SessionExport.drawClip` (the export shader), clocked by the AudioTrack position. Preview is the export picture by construction (emulator: mean difference 7.9 of 255). `SessionVisuals` stays only as an automatic fallback if GL fails, logged |
 | Preview dialog | Touch outside closed it; no transport | Touch outside ignored; Restart, Pause/Play, seek bar with time, Mix over the running Preview, Close. Play from any position |
-| Idle overlay | Players kept decoding | The overlay holds its picture when nothing plays and releases its decoders while exporting (an idle overlay stalled export decoders on the emulator) |
+| Idle overlay | Players kept decoding | The overlay holds its picture when nothing plays; it shows the previous take before the next recording starts |
+| Preview picture rules | — | Picture clock never steps back within one playback; a paused or scrubbed picture is the last frame at or before the position (emulator: 0 ms off); no backwards flash during catch-up; a decoder seeked before its first output keeps its codec data |
+| Session export | Camera, its preroll encoder and the overlay kept running beside the export | Export runs alone: camera and overlay close and reopen afterwards. Emulator: no more "Decoder stalled", and an 8 s 1080p two-take export took 23–25 s instead of 67–74 s. On the phone this also avoids two hardware encoders at once |
 | Export bitrate | Encoder default mode; owner's export measured **3.8 Mbit/s** of 16 requested | `EncoderSetup`: CBR where the encoder supports it, else VBR; High profile when listed; 1 keyframe/s; logged fallback if the encoder refuses. Same for capture |
 | Colour | Untagged | Export tagged BT.709, limited range, SDR (checked in every emulator export) |
 | Frame rate | Camera auto range | Camera asks for a fixed 30–30 fps range when offered (`camera fps-range` logged) |
@@ -33,10 +35,13 @@ Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the o
   Free 30 s cap, watermark placement outside the performer slots, size estimates; USB/wired input selection
   with stub devices (exact identity, unique type+name match, missing device refuses with its name, media mode for
   external inputs); and code guards for the preview rules (idle hold, skip unchanged frames, seek-from-target,
-  3 s forward-seek limit, late-frame rule, export closes visuals, overlay index on an empty stage).
-- **Emulator end-to-end** (API 34, `qa-android.yml` on this branch, run 3 = 47839260803 and run 4, see
-  `docs/QA_HISTORY.md`): Preview drawn by the GL compositor with 0 decoder errors; stays open after a touch
-  outside; restart, pause, paused seek (58 ms), Mix over Preview; 5/5 repeated open → play → close rounds;
+  3 s forward-seek limit, late frames onto the texture, no backwards flash, no flush before the first output,
+  pending-frame latching, monotonic picture clock (`TransportTiming.Steady`, 6 cases), export closes camera and
+  visuals, overlay index on an empty stage). Each guard was checked to fail without its fix.
+- **Emulator end-to-end** (API 34, `qa-android.yml` on this branch, 12 runs, each fixing what the previous one found;
+  see `docs/QA_HISTORY.md`): Preview drawn by the GL compositor with 0 decoder errors; stays open after a touch
+  outside; restart, pause, paused seek (0 ms from the correct frame), Mix over Preview; 5/5 repeated open → play →
+  close rounds; 4-take Preview with all 4 pictures moving;
   previous take moving while recording; preview == export (7.9 / 255); exports with every take in its slot;
   BT.709 tags; 30.00 fps with 0 dropped frames; 4-take export 4/4 slots; Free plan 480×854, 30 s, watermark;
   Premium 720×1280 without mark; diagnostics report/share/copy; 0.9.6-format project opens and exports; monkey +
@@ -56,7 +61,7 @@ Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the o
 - USB microphones and USB + Bluetooth headphones on HyperOS (no USB audio on the emulator). Latency calibration
   per microphone/headphone pair must be run once per pair.
 - The splash and the new look on the phone's screen.
-- Export time on the phone (emulator: an 8 s two-take session at 1080p took 56–74 s with software codecs; not representative).
+- Export time on the phone (emulator, software codecs: an 8 s two-take 1080p export 23–25 s with the camera closed; not representative).
 
 ## Not done in this release (and why)
 
