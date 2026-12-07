@@ -21,24 +21,34 @@ final class SessionExport {
    Collections.sort(clips,(a,b)->Integer.compare(a.take.sceneSlot,b.take.sceneSlot));
    if(blend&&shared){float[] reference=null;for(Clip clip:clips){if(progress.cancelled())throw new IOException("Export cancelled.");float[] sample=BlendColor.sample(new File(dir,clip.take.video),clip.take.videoLeadMs);if(reference==null)reference=sample;clip.gain=BlendColor.gains(reference,sample);}}
    int frames=(int)Math.ceil(audio.frames()/48000.0*FPS),lastPercent=-1;
-   for(int frame=0;frame<frames;frame++){if(progress.cancelled())throw new IOException("Export cancelled.");encoder.drain(false);GLES20.glViewport(0,0,W,H);GLES20.glClearColor(.055f,.065f,.07f,1);GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);long ms=frame*1000L/FPS;int cols=Math.max(1,(int)Math.ceil(Math.sqrt(clips.size()*9.0/16))),rows=(clips.size()+cols-1)/cols;int cw=W/cols,ch=H/rows;
-    for(int i=0;i<clips.size();i++){Clip clip=clips.get(i);long time=clip.take.videoLeadMs+Math.round((ms-clip.take.offset)*DriftEstimate.sane(clip.take.videoScale));if(ms<clip.take.offset||time<0)continue;clip.advance(Math.min(time*1000,Math.max(0,clip.duration-40000)),progress);if(clip.hasImage){if(shared){Composition.Placement p=Composition.shared(W,H,cuts,clip.take.sceneSlot,mirror);
-        GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
-        GLES20.glScissor(p.clipLeft,H-p.frameY-p.frameH,Math.max(1,p.clipRight-p.clipLeft),p.frameH);
-        float fit=Math.min(p.frameW/(float)clip.width,p.frameH/(float)clip.height);
-        int fw=Math.round(clip.width*fit),fh=Math.round(clip.height*fit);
-        GLES20.glViewport(p.frameX+(p.frameW-fw)/2,H-p.frameY-p.frameH+(p.frameH-fh)/2,fw,fh);
-        GLES20.glEnable(GLES20.GL_BLEND);
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        gl.mirror=mirror;
-        gl.draw(clip,p.featherWidth>0?p.featherStart:-1,p.featherWidth);
-        GLES20.glDisable(GLES20.GL_BLEND);
-        GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
-        continue;}int dw=clip.width,dh=clip.height;float scale=Math.min((cw-12)/(float)dw,(ch-12)/(float)dh);int width=Math.round(dw*scale),height=Math.round(dh*scale);GLES20.glViewport(i%cols*cw+(cw-width)/2,H-(i/cols+1)*ch+(ch-height)/2,width,height);gl.mirror=mirror;gl.draw(clip);}}
+   for(int frame=0;frame<frames;frame++){if(progress.cancelled())throw new IOException("Export cancelled.");encoder.drain(false);GLES20.glViewport(0,0,W,H);GLES20.glClearColor(BACKDROP[0],BACKDROP[1],BACKDROP[2],1);GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);long ms=frame*1000L/FPS;
+    for(int i=0;i<clips.size();i++){Clip clip=clips.get(i);long time=clip.take.videoLeadMs+Math.round((ms-clip.take.offset)*DriftEstimate.sane(clip.take.videoScale));if(ms<clip.take.offset||time<0)continue;clip.advance(Math.min(time*1000,Math.max(0,clip.duration-40000)),progress);if(clip.hasImage)drawClip(gl,clip,0,0,W,H,shared,cuts,mirror,i,clips.size(),false);}
     gl.present(frame*1000000000L/FPS);int percent=(frame+1)*95/Math.max(1,frames);if(percent!=lastPercent){progress.update(percent);lastPercent=percent;}
    }
    encoder.codec.signalEndOfInputStream();encoder.drain(true);encoder.finish();if(progress.cancelled())throw new IOException("Export cancelled.");VideoExport.write(silent,audio,0,1.0,result,progress::cancelled);MediaExtractor verify=new MediaExtractor();try{verify.setDataSource(result.getAbsolutePath());boolean v=false,a=false;for(int i=0;i<verify.getTrackCount();i++){String mime=verify.getTrackFormat(i).getString(MediaFormat.KEY_MIME);v|=mime.startsWith("video/");a|=mime.startsWith("audio/");}if(!v||!a)throw new IOException("Export is missing audio or video");}finally{verify.release();}progress.update(100);success=true;
   }finally{for(Clip clip:clips)clip.close();if(gl!=null)gl.close();if(encoder!=null)encoder.close();callbacks.quitSafely();silent.delete();if(!success)result.delete();}
+ }
+ static final float[] BACKDROP={.055f,.065f,.07f};
+ /** One take drawn into a canvas of w x h pixels whose lower-left corner is (x0,y0) in GL window coordinates.
+  * Shared by export and the live preview (StageCompositor), so both show the same composition. Premultiplied
+  * output alpha (blend separate) keeps feathered edges correct over a transparent overlay; on an opaque canvas
+  * the colours are the same as plain SRC_ALPHA blending. strip: legacy panel overlay as one row of tiles. */
+ static void drawClip(GL gl,Clip clip,int x0,int y0,int W,int H,boolean shared,float[] cuts,boolean mirror,int i,int count,boolean strip){
+  if(shared){Composition.Placement p=Composition.shared(W,H,cuts,clip.take.sceneSlot,mirror);
+   GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+   GLES20.glScissor(x0+p.clipLeft,y0+H-p.frameY-p.frameH,Math.max(1,p.clipRight-p.clipLeft),p.frameH);
+   float fit=Math.min(p.frameW/(float)clip.width,p.frameH/(float)clip.height);
+   int fw=Math.round(clip.width*fit),fh=Math.round(clip.height*fit);
+   GLES20.glViewport(x0+p.frameX+(p.frameW-fw)/2,y0+H-p.frameY-p.frameH+(p.frameH-fh)/2,fw,fh);
+   GLES20.glEnable(GLES20.GL_BLEND);
+   GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA,GLES20.GL_ONE,GLES20.GL_ONE_MINUS_SRC_ALPHA);
+   gl.mirror=mirror;
+   gl.draw(clip,p.featherWidth>0?x0+p.featherStart:-1,p.featherWidth);
+   GLES20.glDisable(GLES20.GL_BLEND);
+   GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+   return;}
+  int cols=strip?Math.max(1,Math.min(4,count)):Math.max(1,(int)Math.ceil(Math.sqrt(count*9.0/16))),rows=(count+cols-1)/cols;int cw=W/cols,ch=H/rows;
+  int dw=clip.width,dh=clip.height;float scale=Math.min((cw-12)/(float)dw,(ch-12)/(float)dh);int width=Math.round(dw*scale),height=Math.round(dh*scale);GLES20.glViewport(x0+i%cols*cw+(cw-width)/2,y0+H-(i/cols+1)*ch+(ch-height)/2,width,height);gl.mirror=mirror;gl.draw(clip);
  }
  static final class Encoder {
   MediaCodec codec;MediaMuxer mux;Surface surface;int track=-1;boolean started=false,finished=false;final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
@@ -53,6 +63,22 @@ final class SessionExport {
    // Surface decoder applies rotation metadata; SurfaceTexture's transform carries its crop/flip.
    int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);id=ids[0];GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,id);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);texture=new SurfaceTexture(id);texture.setOnFrameAvailableListener(t->{synchronized(frameLock){available=true;frameLock.notifyAll();}},handler);surface=new Surface(texture);decoder=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));decoder.configure(format,surface,null,0);decoder.start();}
   void advance(long target,Progress progress)throws Exception{long deadline=System.nanoTime()+15000000000L;while(!outputEnd&&pts<target){if(progress.cancelled())throw new IOException("Export cancelled.");if(!inputEnd){int index=decoder.dequeueInputBuffer(0);if(index>=0){ByteBuffer input=decoder.getInputBuffer(index);int size=extractor.readSampleData(input,0);if(size<0){decoder.queueInputBuffer(index,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputEnd=true;}else{decoder.queueInputBuffer(index,0,size,extractor.getSampleTime(),extractor.getSampleFlags());extractor.advance();}}}int index=decoder.dequeueOutputBuffer(info,10000);if(index>=0){boolean image=info.size>0;pts=info.presentationTimeUs;outputEnd=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;decoder.releaseOutputBuffer(index,image);if(image){synchronized(frameLock){long until=System.currentTimeMillis()+5000;while(!available){long remain=until-System.currentTimeMillis();if(remain<=0)throw new IOException("Video frame timed out: "+take.name);frameLock.wait(remain);}available=false;}texture.updateTexImage();texture.getTransformMatrix(matrix);hasImage=true;}deadline=System.nanoTime()+15000000000L;}else if(System.nanoTime()>deadline)throw new IOException("Decoder stalled: "+take.name);}}
+  // ---- live preview (StageCompositor): audio clock drives the target; frames before it are dropped, a future frame is held.
+  int held=-1;long heldPts=-1,shownPts=-1;
+  void seekLive(long us){held=-1;heldPts=-1;extractor.seekTo(Math.max(0,us),MediaExtractor.SEEK_TO_PREVIOUS_SYNC);decoder.flush();inputEnd=false;outputEnd=false;}
+  void feedLive(){while(!inputEnd){int index=decoder.dequeueInputBuffer(0);if(index<0)return;ByteBuffer input=decoder.getInputBuffer(index);int size=extractor.readSampleData(input,0);if(size<0){decoder.queueInputBuffer(index,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputEnd=true;}else{decoder.queueInputBuffer(index,0,size,extractor.getSampleTime(),extractor.getSampleFlags());extractor.advance();}}}
+  void showLive(int index,long p)throws Exception{synchronized(frameLock){available=false;}decoder.releaseOutputBuffer(index,true);synchronized(frameLock){long until=System.currentTimeMillis()+250;while(!available){long remain=until-System.currentTimeMillis();if(remain<=0)return;frameLock.wait(remain);}available=false;}texture.updateTexImage();texture.getTransformMatrix(matrix);hasImage=true;shownPts=p;}
+  /** Brings the picture to {@code target} µs within about {@code budgetMs}; returns true when a new frame is on the texture. */
+  boolean advanceLive(long target,long budgetMs)throws Exception{
+   long t=Math.min(target,Math.max(0,duration-40000));
+   if(hasImage&&(t<shownPts-100000||t>shownPts+2000000)||!hasImage&&held<0&&pts<0&&t>1000000){seekLive(t);pts=-1;}
+   if(held>=0){if(heldPts<=t+20000){int h=held;held=-1;showLive(h,heldPts);return true;}return false;}
+   long deadline=System.nanoTime()+budgetMs*1000000L;
+   while(!outputEnd&&System.nanoTime()<deadline){feedLive();int index=decoder.dequeueOutputBuffer(info,2000);if(index<0)continue;boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;if(eos)outputEnd=true;if(info.size<=0){decoder.releaseOutputBuffer(index,false);continue;}long p=info.presentationTimeUs;pts=p;
+    if(p<t-40000&&!eos){decoder.releaseOutputBuffer(index,false);continue;}
+    if(p<=t+20000||eos){showLive(index,p);return true;}
+    held=index;heldPts=p;return false;}
+   return false;}
   void close(){if(decoder!=null){try{decoder.stop();}catch(Exception ignored){}decoder.release();}if(extractor!=null)extractor.release();if(surface!=null)surface.release();if(texture!=null)texture.release();if(id!=0)GLES20.glDeleteTextures(1,new int[]{id},0);}
  }
  static final class GL {
@@ -63,6 +89,7 @@ final class SessionExport {
   int shader(int type,String source)throws IOException{int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);int[] ok=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,ok,0);if(ok[0]==0){String error=GLES20.glGetShaderInfoLog(id);GLES20.glDeleteShader(id);throw new IOException(error);}return id;}
   void draw(Clip clip){draw(clip,-1,0);}
   void draw(Clip clip,float featherStart,float featherWidth){GLES20.glUseProgram(program);GLES20.glUniform3fv(GLES20.glGetUniformLocation(program,"colorGain"),1,clip.gain,0);GLES20.glUniform1f(GLES20.glGetUniformLocation(program,"featherStart"),featherStart);GLES20.glUniform1f(GLES20.glGetUniformLocation(program,"featherWidth"),featherWidth);GLES20.glUniform1f(GLES20.glGetUniformLocation(program,"mirror"),mirror?1f:0f);int p=GLES20.glGetAttribLocation(program,"position"),uv=GLES20.glGetAttribLocation(program,"uv");quad.position(0);GLES20.glVertexAttribPointer(p,2,GLES20.GL_FLOAT,false,16,quad);GLES20.glEnableVertexAttribArray(p);quad.position(2);GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,16,quad);GLES20.glEnableVertexAttribArray(uv);GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"transform"),1,false,clip.matrix,0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,clip.id);GLES20.glUniform1i(GLES20.glGetUniformLocation(program,"image"),0);GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);}
+  void swap()throws IOException{if(!EGL14.eglSwapBuffers(display,window))throw new IOException("Preview frame submission failed.");}
   void present(long ns)throws IOException{if(!EGLExt.eglPresentationTimeANDROID(display,window,ns)||!EGL14.eglSwapBuffers(display,window))throw new IOException("GPU video frame submission failed.");}
   void close(){if(display!=EGL14.EGL_NO_DISPLAY){if(program!=0)GLES20.glDeleteProgram(program);EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);if(window!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,window);if(context!=EGL14.EGL_NO_CONTEXT)EGL14.eglDestroyContext(display,context);EGL14.eglReleaseThread();EGL14.eglTerminate(display);}}
  }

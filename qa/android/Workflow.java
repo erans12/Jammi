@@ -71,7 +71,7 @@ final class Workflow {
         if (!checkTake(0)) return;
         if (!waitFor("camera-2", 25000, () -> a.cameraReady)) return;
         // previous take must be on screen (overlay) before and during the second recording
-        boolean overlayReady = waitFor("overlay-ready", 10000, () -> a.sessionVisuals != null && a.sessionVisuals.clips.size() == 1 && a.sessionVisuals.ready.size() == 1 && a.sessionVisuals.ready.get(0));
+        boolean overlayReady = waitFor("overlay-ready", 10000, () -> visReady(1));
         log("E2E-05a-overlay-before-take2", overlayReady ? "PASS" : "FAIL", "previous take loaded into the overlay player: " + overlayReady);
         log("SHOT", "READY", "overlay");
         Thread.sleep(2500);
@@ -97,10 +97,10 @@ final class Workflow {
         Thread.sleep(1500);
         if (checkOverlayDuringRecording) {
             Thread.sleep(1500); // the backing transport starts after the microphone is verified
-            long p0 = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.players.size() > 0 ? (long) a.sessionVisuals.players.get(0).getCurrentPosition() : -1L);
+            long p0 = onUi(() -> { long[] q = positions(); return q.length > 0 ? q[0] : -1L; });
             Thread.sleep(1500);
-            long p1 = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.players.size() > 0 ? (long) a.sessionVisuals.players.get(0).getCurrentPosition() : -1L);
-            boolean visible = onUi(() -> a.sessionVisuals != null && a.sessionVisuals.views.size() > 0 && a.sessionVisuals.views.get(0).getVisibility() == android.view.View.VISIBLE && a.sessionVisuals.views.get(0).isAttachedToWindow());
+            long p1 = onUi(() -> { long[] q = positions(); return q.length > 0 ? q[0] : -1L; });
+            boolean visible = onUi(() -> { android.view.View v = visView(); return v != null && v.getVisibility() == android.view.View.VISIBLE && v.isAttachedToWindow(); });
             log("E2E-05-previous-take-visible-while-recording", visible && p1 - p0 >= 700 && p1 - p0 <= 2500 ? "PASS" : "FAIL", "overlay view visible=" + visible + ", previous take's video position advanced " + p0 + " -> " + p1 + " ms while recording take " + n);
             log("SHOT", "READY", "recording2");
             Thread.sleep(2000);
@@ -144,7 +144,7 @@ final class Workflow {
 
     void preview(String id) throws Exception {
         ui(() -> a.reviewSession());
-        boolean ready = waitFor(id + "-preview-ready", 10000, () -> a.sessionVisuals != null && a.sessionVisuals.clips.size() == 2 && a.sessionVisuals.ready.size() == 2 && a.sessionVisuals.ready.get(0) && a.sessionVisuals.ready.get(1) && a.playing);
+        boolean ready = waitFor(id + "-preview-ready", 10000, () -> visReady(2) && a.playing);
         Thread.sleep(1500);
         long[] p0 = onUi(() -> positions());
         Thread.sleep(1500);
@@ -153,18 +153,37 @@ final class Workflow {
         log(id + "-combined-preview", ready && moving ? "PASS" : "FAIL", "preview players ready=" + ready + ", both videos advancing: take1 " + p0[0] + "->" + p1[0] + " ms, take2 " + (p0.length > 1 ? p0[1] + "->" + p1[1] : "-") + " ms, audio playing=" + onUi(() -> a.playing));
         log("SHOT", "READY", "preview");
         Thread.sleep(2500);
+        previewTransport(id);
         ui(() -> { a.stopAll(); for (android.app.Dialog d : openDialogs()) d.dismiss(); });
         Thread.sleep(800);
     }
 
+    /** Preview engine under test: the GL compositor (0.10) or, after a GL failure, the MediaPlayer fallback. */
     long[] positions() {
+        StageCompositor c = a.stageCompositor;
+        if (c != null) return c.positions();
         if (a.sessionVisuals == null) return new long[0];
         long[] p = new long[a.sessionVisuals.players.size()];
         for (int i = 0; i < p.length; i++) try { p[i] = a.sessionVisuals.players.get(i).getCurrentPosition(); } catch (Exception e) { p[i] = -1; }
         return p;
     }
 
-    List<android.app.Dialog> openDialogs() { return new ArrayList<>(); }
+    boolean visReady(int n) {
+        StageCompositor c = a.stageCompositor;
+        if (c != null) return c.clips.size() == n && c.allReady();
+        SessionVisuals v = a.sessionVisuals;
+        if (v == null || v.clips.size() != n || v.ready.size() != n) return false;
+        for (int i = 0; i < n; i++) if (!v.ready.get(i)) return false;
+        return true;
+    }
+
+    android.view.View visView() {
+        StageCompositor c = a.stageCompositor;
+        if (c != null) return c.view;
+        return a.sessionVisuals != null && a.sessionVisuals.views.size() > 0 ? a.sessionVisuals.views.get(0) : null;
+    }
+
+    List<android.app.Dialog> openDialogs() { List<android.app.Dialog> l = new ArrayList<>(); if (a.reviewDialog != null) l.add(a.reviewDialog); return l; }
 
     void export(String id, List<MainActivity.Take> takes) throws Exception {
         ui(() -> { a.pendingExport = null; a.exportSession(true); });
@@ -247,6 +266,7 @@ final class Workflow {
         ui(() -> a.go("Record"));
         Thread.sleep(3000);
         preview("E2E-11");
+        repeatedPreview("E2E-11r", 2, 5);
         export("E2E-11", takes);
         diagnostics("E2E-11d");
     }
@@ -287,6 +307,7 @@ final class Workflow {
             boolean ok = QaActivity.near(left, 150, 140, 130, 45) && QaActivity.near(right, 40, 90, 200, 45) && QaActivity.near(leftBody, 60, 70, 80, 45) && QaActivity.near(rightBody, 200, 120, 40, 45);
             log("E2E-13b-legacy-identity", ok ? "PASS" : "FAIL", "mirror off: slot 0 wall " + QaActivity.rgb(left) + " floor " + QaActivity.rgb(leftBody) + " (take A 150/140/130, 60/70/80); slot 1 wall " + QaActivity.rgb(right) + " floor " + QaActivity.rgb(rightBody) + " (take B 40/90/200, 200/120/40)");
         }
+        previewMatchesExport("E2E-15", out);
         ui(() -> { a.mirror = true; a.save(); });
         export("E2E-14-legacy-mirror", takes);
         r = new MediaMetadataRetriever();
@@ -360,5 +381,134 @@ final class Workflow {
             }
         }
         if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) visible(((android.view.ViewGroup) v).getChildAt(i), out);
+    }
+
+    // ---------------------------------------------------------------- Preview transport, repeated preview, preview == export (0.10)
+    android.view.View reviewControl(String tag) throws Exception { return onUi(() -> a.reviewDialog == null ? null : a.reviewDialog.getWindow().getDecorView().findViewWithTag(tag)); }
+
+    /** Largest |video position - position the audio clock asks for| over a few samples (ms); -1 if no sample. */
+    long avDeviation(int samples) throws Exception {
+        long worst = -1;
+        for (int k = 0; k < samples; k++) {
+            Thread.sleep(300);
+            long[] d = onUi(() -> {
+                StageCompositor c = a.stageCompositor;
+                if (c == null) return new long[0];
+                long session = a.holdMs; long[] pos = c.positions(); long[] out = new long[pos.length];
+                for (int i = 0; i < pos.length; i++) { MainActivity.Take t = c.clips.get(i); long want = t.videoLeadMs + Math.round((session - t.offset) * DriftEstimate.sane(t.videoScale)); out[i] = pos[i] < 0 || session < t.offset ? -1 : Math.abs(pos[i] - want); }
+                return out;
+            });
+            for (long v : d) worst = Math.max(worst, v);
+        }
+        return worst;
+    }
+
+    void previewTransport(String id) throws Exception {
+        boolean gl = onUi(() -> a.stageCompositor != null && !a.legacyVisuals);
+        log(id + "e-engine", gl ? "PASS" : "FAIL", "preview drawn by " + (gl ? "the GL compositor on the export decode path" : "the MediaPlayer fallback (GL compositor failed: " + onUi(() -> a.stageCompositor == null ? "none" : a.stageCompositor.status) + ")") + "; decoder errors " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors));
+        // a touch outside the window must not close Preview (0.9.8/0.9.9 hypothesis for the self-closing dialog)
+        android.app.Dialog d = onUi(() -> a.reviewDialog);
+        if (d != null) {
+            ui(() -> { long t = SystemClock.uptimeMillis(); for (int action : new int[]{android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_OUTSIDE}) { android.view.MotionEvent e = android.view.MotionEvent.obtain(t, t + 40, action, -40, -60, 0); d.onTouchEvent(e); e.recycle(); } });
+            Thread.sleep(700);
+        }
+        boolean open = onUi(() -> d != null && d.isShowing() && a.reviewOpen);
+        log(id + "o-outside-touch-keeps-open", open ? "PASS" : "FAIL", "Preview still open after a touch outside its window: " + open);
+        // restart from 0 (playback of the opening run may already have ended), then measure sync against the audio clock
+        android.view.View restart = reviewControl("review-restart");
+        if (restart != null) ui(restart::performClick);
+        boolean restarted = waitFor(id + "-restart", 5000, () -> a.playing);
+        Thread.sleep(1000);
+        long restartAt = onUi(() -> a.holdMs);
+        log(id + "t-restart", restarted && restartAt < 2200 ? "PASS" : "FAIL", "Restart: playing=" + restarted + ", clock " + restartAt + " ms about 1 s after restart");
+        long dev = avDeviation(5);
+        // emulator camera delivers 5-10 fps, so one frame interval (100-200 ms) is the resolution of this measurement
+        log(id + "s-av-sync", dev >= 0 && dev <= 250 ? "PASS" : "FAIL", "largest |video position - audio clock position| over 5 samples during playback: " + dev + " ms (limit 250 ms on the emulator's 5-10 fps camera files)");
+        // pause: picture and audio stop, position holds
+        android.view.View toggle = reviewControl("review-toggle");
+        if (toggle != null) ui(toggle::performClick);
+        Thread.sleep(800);
+        long[] q0 = onUi(this::positions);
+        Thread.sleep(1200);
+        long[] q1 = onUi(this::positions);
+        boolean held = q0.length > 0 && Arrays.equals(q0, q1) && !onUi(() -> a.playing) && onUi(() -> a.reviewOpen);
+        log(id + "p-pause", held ? "PASS" : "FAIL", "after Pause: audio playing=" + onUi(() -> a.playing) + ", video positions " + Arrays.toString(q0) + " -> " + Arrays.toString(q1) + " over 1.2 s");
+        // seek while paused: the picture follows the scrubbed position
+        ui(() -> a.holdMs = 3000);
+        Thread.sleep(1200);
+        long seekDev = avDeviation(1);
+        log(id + "k-seek-paused", seekDev >= 0 && seekDev <= 250 ? "PASS" : "FAIL", "scrubbed to 3.0 s while paused: largest picture deviation " + seekDev + " ms");
+        // play again from there, then restart from 0
+        if (toggle != null) ui(toggle::performClick);
+        boolean resumed = waitFor(id + "-resume", 5000, () -> a.playing);
+        Thread.sleep(1200);
+        long resumedAt = onUi(() -> a.holdMs);
+        long resumeDev = avDeviation(3);
+        log(id + "r-resume", resumed && resumedAt >= 3000 && resumeDev >= 0 && resumeDev <= 250 ? "PASS" : "FAIL", "Play after pause at 3.0 s: playing=" + resumed + ", clock " + resumedAt + " ms after 1.2 s, deviation " + resumeDev + " ms");
+        // Mix opens over Preview without closing it; mixer changes are heard live (shared LiveMixer)
+        android.view.View mix = reviewControl("review-mix");
+        if (mix != null) ui(mix::performClick);
+        Thread.sleep(900);
+        boolean both = onUi(() -> a.sheet != null && a.sheet.isShowing() && a.reviewOpen && a.mixerOpen);
+        log(id + "m-mix-over-preview", both ? "PASS" : "FAIL", "Mix sheet open on top of the running Preview: " + both + ", audio playing=" + onUi(() -> a.playing));
+        log("SHOT", "READY", "preview-mix");
+        Thread.sleep(1500);
+        ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
+        Thread.sleep(500);
+    }
+
+    void repeatedPreview(String id, int takes, int rounds) throws Exception {
+        int good = 0; StringBuilder detail = new StringBuilder();
+        for (int k = 1; k <= rounds; k++) {
+            ui(() -> a.reviewSession());
+            boolean ready = waitFor(id + "-" + k, 10000, () -> visReady(takes) && a.playing);
+            long[] p0 = onUi(this::positions); Thread.sleep(900); long[] p1 = onUi(this::positions);
+            boolean moving = p0.length == takes && p1.length == takes;
+            for (int i = 0; moving && i < takes; i++) moving = p1[i] > p0[i];
+            int errors = onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors);
+            android.view.View close = reviewControl("review-close");
+            if (close != null) ui(close::performClick); else ui(() -> { for (android.app.Dialog d : openDialogs()) d.dismiss(); });
+            boolean closed = waitFor(id + "-close-" + k, 4000, () -> !a.reviewOpen && !a.playing && !a.playbackWorking);
+            if (ready && moving && errors == 0 && closed) good++;
+            detail.append(" #").append(k).append(ready ? " ready" : " NOT-READY").append(moving ? " moving" : " STILL").append(" errors=").append(errors).append(closed ? " closed" : " NOT-CLOSED").append(';');
+            Thread.sleep(600);
+        }
+        log(id + "-repeated-preview", good == rounds ? "PASS" : "FAIL", good + "/" + rounds + " open -> play -> close rounds clean:" + detail);
+    }
+
+    /** The paused Preview frame must show the same picture as the export at the same session time. */
+    void previewMatchesExport(String id, File export) throws Exception {
+        ui(() -> a.reviewSession());
+        boolean ready = waitFor(id + "-ready", 10000, () -> visReady(2));
+        android.view.View toggle = reviewControl("review-toggle");
+        if (toggle != null) ui(toggle::performClick);
+        waitFor(id + "-paused", 4000, () -> !a.playing && !a.playbackWorking);
+        ui(() -> a.holdMs = 2000);
+        Thread.sleep(1500);
+        Bitmap shot = onUi(() -> a.stageCompositor == null ? null : ((android.view.TextureView) a.stageCompositor.view).getBitmap());
+        int[] fr = onUi(() -> a.stageCompositor == null ? new int[4] : a.stageCompositor.frame.clone());
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        r.setDataSource(export.getAbsolutePath());
+        Bitmap ex = r.getFrameAtTime(2000000, MediaMetadataRetriever.OPTION_CLOSEST);
+        r.release();
+        if (shot == null || ex == null || fr[2] <= 0) { log(id + "-preview-equals-export", "FAIL", "no preview frame (" + (shot != null) + ") or export frame (" + (ex != null) + "), ready=" + ready); }
+        else {
+            // export-frame coordinates -> preview pixels (frame[] has y from the bottom, GL style)
+            int top = shot.getHeight() - fr[1] - fr[3];
+            double sum = 0; int n = 0, worst = 0;
+            for (int gy = 1; gy < 48; gy++) for (int gx = 1; gx < 27; gx++) {
+                int ex0 = gx * 40, ey0 = gy * 40;
+                int[] e = QaActivity.px(ex, ex0, ey0), v = QaActivity.px(shot, fr[0] + ex0 * fr[2] / 1080, top + ey0 * fr[3] / 1920);
+                int dv = (Math.abs(e[0] - v[0]) + Math.abs(e[1] - v[1]) + Math.abs(e[2] - v[2])) / 3;
+                sum += dv; n++; worst = Math.max(worst, dv);
+            }
+            double mae = sum / n;
+            int[] l = QaActivity.px(shot, fr[0] + 270 * fr[2] / 1080, top + 150 * fr[3] / 1920), rr = QaActivity.px(shot, fr[0] + 810 * fr[2] / 1080, top + 150 * fr[3] / 1920);
+            boolean identity = QaActivity.near(l, 150, 140, 130, 45) && QaActivity.near(rr, 40, 90, 200, 45);
+            log(id + "-preview-equals-export", identity && mae <= 12 ? "PASS" : "FAIL", "paused Preview at 2.0 s vs export frame at 2.0 s: mean abs difference " + f2(mae) + " (limit 12 of 255) over 1222 grid points, worst point " + worst + " (feather edges and encoder blur); slot walls in preview " + QaActivity.rgb(l) + " / " + QaActivity.rgb(rr) + " (take A 150/140/130, take B 40/90/200); preview frame " + fr[2] + "x" + fr[3]);
+            try (FileOutputStream o = new FileOutputStream(new File(a.out, id + "-preview.png"))) { shot.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        }
+        ui(() -> { a.stopAll(); for (android.app.Dialog d : openDialogs()) d.dismiss(); });
+        Thread.sleep(800);
     }
 }

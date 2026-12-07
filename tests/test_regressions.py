@@ -43,7 +43,11 @@ check('drift.add(' in main and 't.videoScale=clockScale' in main, 'B8: capture m
 # 0.9.8: 0.9.7 made playAll()/review() pass an empty buffer; startPlayback returned before playing anything
 sp = method(main, ' void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done,long prefix,long warmup){')
 check('!liveMix' in sp.split('return;')[0], '0.9.8: streamed preview playback must not be skipped as "empty"')
-check('liveMix=true' in method(main, ' void playAll(){') and 'liveMix=true' in method(main, ' void review(Take t){'), 'preview and single-take review stream the live mix')
+check('playAll(0)' in method(main, ' void playAll(){') and 'liveMix=true' in method(main, ' void playAll(long fromMs){') and 'liveMix=true' in method(main, ' void review(Take t){'), 'preview and single-take review stream the live mix')
+# 0.10: the Preview transport starts the streamed mix at a position; the AudioTrack source index must include it
+sp10 = method(main, ' void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done,long prefix,long warmup){')
+check('source=frame-prefix+MonitorMix.LATENCY+startFrame' in sp10 and 'streamLength-startFrame' in sp10, '0.10: play-from offsets the mix source and shortens the end by the start position')
+check('dialog.setCanceledOnTouchOutside(false)' in method(main, ' void reviewSession(){'), '0.10: Preview must not close on a touch outside its window')
 if fails:
     print('\n'.join('FAIL ' + f for f in fails)); sys.exit(1)
 
