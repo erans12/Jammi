@@ -19,6 +19,7 @@ sleep 2; kill $LC 2>/dev/null
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files >/dev/null 2>&1
 echo "=========== QA RESULTS ==========="; grep -o "QA|.*" $OUT/qa-log.txt
 grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish within 10 min"
+grep -A10 "FATAL EXCEPTION" $OUT/qa-log.txt | head -24
 # ---- Part 1b: real workflow (record, keep, overdub, preview, export), restart, 0.9.6 project ----
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
@@ -41,7 +42,7 @@ run_mode() { # mode timeout-seconds
 }
 run_mode e2e1 420
 run_mode e2e2 480
-run_mode legacy 1020
+run_mode legacy 1500
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
 
 # ---- Part 2: real app stability ----

@@ -79,7 +79,8 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         view = new TextureView(context);
         view.setOpaque(!overlay);
         view.setSurfaceTextureListener(this);
-        host.addView(view, overlay ? 1 : 0, new FrameLayout.LayoutParams(-1, -1));
+        // Overlay sits just above the camera view when there is one; an empty stage (no camera view) must not throw.
+        host.addView(view, overlay ? Math.min(1, host.getChildCount()) : 0, new FrameLayout.LayoutParams(-1, -1));
         Diag.log("composition", "compositor", "mode", mode, "clips", clips.size(), "shared", shared, "mirror", mirror);
         thread = new Thread(this::run, "Jammi-stage-" + mode);
         thread.start();

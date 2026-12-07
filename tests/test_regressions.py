@@ -108,3 +108,5 @@ assert 'forwardOk=System.nanoTime()-seekNs>3000000000L' in export10, 'forward se
 assert 'System.nanoTime()-shownNs<150000000L' in export10, 'late frames are shown when nothing arrived for 150 ms'
 assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'session export releases the preview decoders'
 print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')
+assert 'Math.min(1, host.getChildCount())' in stage10, 'overlay on a stage without a camera view must not throw (0.10 engine harness crash)'
+print('PASS: overlay insertion index is safe on an empty stage')
