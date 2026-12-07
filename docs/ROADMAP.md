@@ -24,6 +24,26 @@ Details and the verified / not-verified lists are in `RELEASE_0.10.0.md`.
 | Stereo USB capture, foreground service, 4K capture | Not started; stereo changes the take format and needs approval |
 | UI: design system, screen map, splash | Restyle + splash done; screen restructuring per `docs/DESIGN.md` not started |
 
+## Owner decisions after 0.10.0 (2026-12-07)
+
+- **Dev test** stays the default export tier for the owner's private testing builds.
+- **No real payments and no subscription pricing** (unchanged; billing stays off).
+- **USB stereo recording: approved**, on condition that existing mono recordings and all older projects stay fully
+  compatible (rule 6: new keys read with `opt*` defaults, mono PCM takes keep loading, mixing, previewing and
+  exporting exactly as before). Planned after the owner's real-device test of 0.10.0.
+- **Do not merge into `main` yet.**
+- A 4-take Preview in which not every take moves is a **functional failure**, never INFO: mandatory E2E check
+  `E2E-16-four-take-moving` plus the JVM simulation in `tests/test_video_quality.py`.
+- Next step: the owner tests the signed 0.10.0 APK on the Redmi before further development.
+
+Requirements that stay open (preserved, not dropped):
+- **Professional audio quality**: measure the real input chain on the Redmi (`InputReport`, raw takes), best
+  microphone/source, calibrated input level, no AGC pumping; "louder is not better".
+- **Smart Mix**: subtle adaptive noise reduction, transparent corrective EQ, a strength control; validated by ear on
+  the owner's takes; non-destructive, bypassable, identical in preview and export.
+- **Native 4K capture** (export already offers 4K only for 4K recordings, so it never upscales).
+- **Complete UX redesign**: the screen restructuring of `docs/DESIGN.md` (0.10 only restyled the existing screens).
+
 ## v0.9.9: P0 Preview & playback, P0 diagnostics
 
 ### Diagnostics. Status: done in 0.9.9 (emulator/JVM verified, phone pending)
