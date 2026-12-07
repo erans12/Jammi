@@ -98,3 +98,13 @@ assert 'public boolean muted(){return mute||archived||excluded||soloActive&&!sol
 assert 't.solo=o.optBoolean("solo",false);' in main10 and '.put("mute",t.mute).put("solo",t.solo)' in main10, 'Solo is an optional JSON key (old projects load with solo off)'
 assert 'c.solo=true;return c;}' in main10, 'single-take export copy is not silenced by another take\'s solo'
 print('PASS: Solo semantics and backward-compatible persistence')
+# 0.10 E2E findings (runs 47825817747 / 47831750222)
+stage10 = (root / 'src/com/jammi/studio/StageCompositor.java').read_text()
+export10 = (root / 'src/com/jammi/studio/SessionExport.java').read_text()
+assert 'if (ms == IDLE) ms = lastHeld;' in stage10 and '% loopMs' not in stage10, 'idle overlay holds its pictures (no decoding while the camera waits)'
+assert 'if (!changed && framesDrawn > 0)' in stage10, 'unchanged frames are not redrawn'
+assert 'long ref=seekedTo>=0?seekedTo:shownPts;' in export10, 'a pending seek is not repeated every frame'
+assert 'forwardOk=System.nanoTime()-seekNs>3000000000L' in export10, 'forward seeks are rate limited for slow decoders'
+assert 'System.nanoTime()-shownNs<150000000L' in export10, 'late frames are shown when nothing arrived for 150 ms'
+assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'session export releases the preview decoders'
+print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')

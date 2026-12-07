@@ -28,6 +28,19 @@ final class EncoderSetup {
         return f;
     }
 
+    /** Bitrate mode the device's H.264 encoder supports for this size: "CBR", "VBR" or "default" (neither can be requested). */
+    static String mode(int w, int h) {
+        try {
+            String name = new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(base(w, h, VideoSpec.bitrate(w, h), 30));
+            for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) if (info.getName().equals(name)) {
+                MediaCodecInfo.EncoderCapabilities enc = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).getEncoderCapabilities();
+                if (enc.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) return "CBR";
+                if (enc.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)) return "VBR";
+            }
+        } catch (Exception ignored) { }
+        return "default";
+    }
+
     /** Configured and started-ready (not started) encoder with its input surface. */
     static EncoderSetup create(String purpose, int w, int h, int bitrate, int fps, boolean colourTags) throws Exception {
         MediaFormat plain = base(w, h, bitrate, fps);

@@ -45,6 +45,7 @@ run_mode legacy 1020
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
 
 # ---- Part 2: real app stability ----
+adb shell am force-stop com.jammi.qa; sleep 2 # the QA app must not keep exporting in the background while the real app is measured
 adb logcat -c; adb logcat -v time > $OUT/app-log.txt &
 LC=$!
 adb shell am start -n com.jammi.studio/.MainActivity >/dev/null; sleep 6
@@ -59,7 +60,7 @@ adb exec-out screencap -p > $OUT/app-after-lifecycle.png
 sleep 2; kill $LC 2>/dev/null
 PID=$(adb shell pidof com.jammi.studio | tr -d '\r')
 echo "QA|APP-02-alive|$([ -n "$PID" ] && echo PASS || echo FAIL)|process after monkey+lifecycle: ${PID:-dead}"
-CR=$(grep -c "FATAL EXCEPTION" $OUT/app-log.txt); ANR=$(grep -c "ANR in" $OUT/app-log.txt)
+CR=$(grep -c "FATAL EXCEPTION" $OUT/app-log.txt); ANR=$(grep -c "ANR in com.jammi.studio" $OUT/app-log.txt); grep "ANR in" $OUT/app-log.txt | head -5 | sed "s/^/QA|APP-03a-anr-lines|INFO|/"; grep -A6 "ANR in com.jammi.studio" $OUT/app-log.txt | head -14 | sed "s/^/QA|APP-03b-anr-detail|INFO|/"
 echo "QA|APP-03-crashes|$([ "$CR$ANR" = "00" ] && echo PASS || echo FAIL)|fatal exceptions=$CR ANRs=$ANR"
 grep -A12 "FATAL EXCEPTION" $OUT/app-log.txt | head -40
 adb shell dumpsys meminfo com.jammi.studio 2>/dev/null | grep -E "TOTAL PSS|Java Heap|Native Heap|Graphics" | head -5 | sed 's/^/QA|APP-04-mem|INFO|/'
