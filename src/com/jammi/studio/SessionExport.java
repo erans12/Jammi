@@ -99,6 +99,9 @@ final class SessionExport {
     // Late frame: it goes onto the texture (not the screen) and decoding continues toward the target, so the picture
     // is always the last frame at or before it. 0.10 E2E run 6: a dropped late frame plus a held future frame left a
     // paused preview 0.8 s behind its target, because a held frame waits for a clock that does not move.
+    // A forward seek decodes from the previous keyframe: frames older than the picture on screen can never be the right
+    // one, and showing them flashed the picture backwards on slow decoders (0.10 E2E run 9: 70 -> 0 ms while playing).
+    if(hasImage&&p<shownPts&&t>shownPts&&!eos){decoder.releaseOutputBuffer(index,false);dropped++;continue;}
     if(p<t-40000&&!eos){showLive(index,p);lateShown++;if(pendingPts>=0)return shown;shown=true;continue;}
     // The first picture of a clip is shown even when it lies after the target (idle overlay: nothing on screen yet).
     if(p<=t+20000||eos||!hasImage){showLive(index,p);return pendingPts<0;}

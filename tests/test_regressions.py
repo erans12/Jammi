@@ -107,7 +107,8 @@ assert 'long ref=seekedTo>=0?seekedTo:shownPts;' in export10, 'a pending seek is
 assert 'forwardOk=System.nanoTime()-seekNs>3000000000L' in export10, 'forward seeks are rate limited for slow decoders'
 assert 'if(p<t-40000&&!eos){showLive(index,p);lateShown++;if(pendingPts>=0)return shown;shown=true;continue;}' in export10, 'late frames go onto the texture and decoding continues (never dropped: 0.10 E2E run 6 paused seek 0.8 s behind)'
 assert "if(p<=t+20000||eos||!hasImage){showLive(index,p);return pendingPts<0;}" in export10, 'first picture of a clip is shown even after the target (idle overlay stayed empty)'
-assert 'dropped++' not in export10[export10.index('boolean advanceLive'):export10.index('boolean advanceLive')+3000], 'live preview must not discard decoded frames'
+live=export10[export10.index('boolean advanceLive'):export10.index('boolean advanceLive')+3600]
+assert live.count('dropped++')==1 and 'if(hasImage&&p<shownPts&&t>shownPts&&!eos){decoder.releaseOutputBuffer(index,false);dropped++;continue;}' in live, 'only frames older than the shown picture during a forward catch-up are discarded (no backwards flash, 0.10 E2E run 9)'
 assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'session export releases the preview decoders'
 print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')
 assert 'Math.min(1, host.getChildCount())' in stage10, 'overlay on a stage without a camera view must not throw (0.10 engine harness crash)'
