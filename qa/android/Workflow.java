@@ -155,6 +155,8 @@ final class Workflow {
         Thread.sleep(1500);
         long[] p0 = onUi(() -> positions());
         Thread.sleep(1500);
+        // 0.4-8 fps software GL: after a forward catch-up a take holds its picture until the decoder passes it; allow up to 6 s
+        waitQuiet(4500, () -> advancing(p0, positions()));
         long[] p1 = onUi(() -> positions());
         boolean moving = p0.length == 2 && onUi(() -> advancing(p0, p1));
         log(id + "-combined-preview", ready && moving ? "PASS" : "FAIL", "preview players ready=" + ready + ", both videos advancing: take1 " + p0[0] + "->" + p1[0] + " ms, take2 " + (p0.length > 1 ? p0[1] + "->" + p1[1] : "-") + " ms, audio playing=" + onUi(() -> a.playing));
