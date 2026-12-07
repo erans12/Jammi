@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (currently 24 / 0.9.9), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (currently 25 / 0.10.0), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
@@ -58,7 +58,7 @@ tests/                   python-driven JVM regression tests (each compiles the n
 qa/jvm/                  QaCompare numeric acceptance gate (25 checks) + ExportPath shims per version
 qa/android/              emulator harness: QaActivity (engine), Workflow (real end-to-end UI workflow)
 .github/workflows/       build-apk.yml (signed release on main), qa-android.yml (emulator on qa/** branches)
-RELEASE_*.md             per-version notes (0.9.5 … 0.9.9); README.md holds older history (0.8.x–0.9.1)
+RELEASE_*.md             per-version notes (0.9.5 … 0.10.0); README.md holds older history (0.8.x–0.9.1)
 docs/                    PIPELINES.md, BUILD_AND_RELEASE.md, QA_HISTORY.md
 ```
 
@@ -72,10 +72,11 @@ edits. Don't reformat whole files, because that destroys reviewable diffs.
 |---|---|
 | UI, state, orchestration, persistence | `MainActivity` (screens built in code; sheets: Scene, Mix, Microphone, Metronome, Export, Sync; `Take` model; `save()/load()` JSON with `AtomicFile`) |
 | Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
-| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, actual-route verification), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `Storage` (limits) |
+| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `Storage` (limits) |
 | Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
 | Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
-| Composition | `Composition` (shared geometry), `SceneLayout`, `SessionVisuals` (live preview / overlay: one `MediaPlayer` per take on `FeatherPreview` TextureViews), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder), `VideoExport` (single take), `BlendColor` |
+| Composition | `Composition` (shared geometry), `SceneLayout`, `StageCompositor` (0.10 live preview / overlay: one TextureView + GL context, one MediaCodec decoder per take through `SessionExport.drawClip`, clocked by the AudioTrack position; review letterboxes the 9:16 export frame), `SessionVisuals` (0.9.x MediaPlayer preview, now only the automatic fallback when GL fails), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder; size/limit/watermark from `ExportPlan`), `VideoExport` (single take), `BlendColor`, `Watermark` (Free-tier GPU mark) |
+| Video quality / export plans | `EncoderSetup` (capture + export H.264: CBR where supported, High profile, BT.709 export tags, logged fallback), `VideoSpec` (target bitrates; measured bitrate/fps/dropped frames, pure Java), `ExportPlan` (480p/720p/1080p/4K, Free/Premium/Developer-test tier without billing, size estimate, pure Java) |
 | Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`, crash handler), `DiagReport` (report builder), `DiagText` (pure-Java helpers, JVM-tested), `DiagnosticsProvider` (private read-only share). Copy / Share diagnostics at the top of the Export sheet and in Microphone & sync; Save diagnostics · TXT at the bottom of Export |
 
 ## Build and test
@@ -129,5 +130,9 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
   end-of-stream blocks for about 6 s.
 - **Hardware decoders are limited:** close the camera before Preview, and don't open more players than
   necessary.
+- **Preview decoders:** after a seek the decoder needs several frames to reach a picture; measure jumps from the
+  seek target until then, or every frame seeks again (0.10 E2E). Never drop every late frame: a decoder slower
+  than real time must still show its latest picture.
+- **Emulator clipboard:** the host clipboard bridge refuses clips over ~48 KB; the Copy read-back is INFO there.
 - **Bluetooth headset microphones** run in 16 kHz voice-call mode, which is a protocol limit. Recommend
   the phone microphone for music.
