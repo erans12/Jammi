@@ -1,4 +1,4 @@
-# Jammi 0.9.9 — diagnostics you can send from the phone 
+# Jammi 0.9.9 — diagnostics you can send from the phone (GitHub Release `v0.9.9-build13`)
 
 versionCode 24, same application ID and signing key; installs over 0.9.8 without touching projects. No change to
 recording, mixing, Preview playback, export or the project format.

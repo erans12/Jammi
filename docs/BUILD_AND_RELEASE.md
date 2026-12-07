@@ -89,6 +89,7 @@ the `checkpoint/*` branches instead. In a session that can push tags, optionally
 well. Their names must not start with `v`, so they don't trigger a release:
 `git tag -a stable-0.9.8 c454b0d -m "Rollback checkpoint 0.9.8" && git push origin stable-0.9.8`.
 Never delete or rewrite the `checkpoint/*` branches.
+| `v0.9.9-build13` (tag) | 0.9.9 diagnostics build, commit `c6de648` on branch `claude/nifty-pasteur-jk3moj`, built by a manual run of `build-apk.yml` on that branch (`main` not updated yet). Certificate checked: C2C351FC…1877. |
 | `dev/0.9.7`, `dev/0.9.8` | Old working branches, already merged. |
 | `qa/0.9.7`, `qa/0.9.8` | Branches used to trigger emulator QA. |
 | `qa/audit` | The independent 0.9.6 QA audit harness. Not merged; contains extra QA code. |
