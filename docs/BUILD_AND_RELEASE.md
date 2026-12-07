@@ -80,21 +80,25 @@ and fails the build if either differs.
 | Ref | Meaning |
 |---|---|
 | `main` | Current development line. 0.9.8 code plus the handover docs. |
-| `stable-0.9.8` (tag) | **Rollback checkpoint:** commit `c454b0d`, the exact code of the 0.9.8 release that recorded and exported on the Redmi. |
-| `handover-2026-12-07` (tag) | The commit that added CLAUDE.md, HANDOVER.md and `docs/`. |
-| `v0.9.6-build10`, `v0.9.7-build11`, `v0.9.8-build12` | Tags created by the release workflow; each GitHub Release holds its APK. |
+| `v0.9.8-build12` (tag) + `checkpoint/stable-0.9.8` (branch) | **Rollback checkpoint:** commit `c454b0d`, the exact code of the 0.9.8 release that recorded and exported on the Redmi. The release workflow created the tag, and its GitHub Release holds the APK. |
+| `checkpoint/handover-2026-12-07` (branch) | Commit `ebc51f0`, which added CLAUDE.md, HANDOVER.md and `docs/` with no code change. |
+| `v0.9.6-build10`, `v0.9.7-build11` | Earlier tags created by the release workflow; each GitHub Release holds its APK. |
+
+The handover session could not push new tags, because the sandbox proxy blocks tag writes, so it pushed
+the `checkpoint/*` branches instead. In a session that can push tags, optionally add annotated tags as
+well. Their names must not start with `v`, so they don't trigger a release:
+`git tag -a stable-0.9.8 c454b0d -m "Rollback checkpoint 0.9.8" && git push origin stable-0.9.8`.
+Never delete or rewrite the `checkpoint/*` branches.
 | `dev/0.9.7`, `dev/0.9.8` | Old working branches, already merged. |
 | `qa/0.9.7`, `qa/0.9.8` | Branches used to trigger emulator QA. |
 | `qa/audit` | The independent 0.9.6 QA audit harness. Not merged; contains extra QA code. |
-
-The checkpoint tags deliberately do not start with `v`, so pushing them does not trigger a release build.
 
 ## Rolling back
 
 To rebuild the known-good code without losing history:
 
 ```bash
-git checkout -b rollback/0.9.8 stable-0.9.8
+git checkout -b rollback/0.9.8 v0.9.8-build12      # same commit as checkpoint/stable-0.9.8
 # bump versionCode above the latest released one, then merge to main
 ```
 

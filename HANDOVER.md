@@ -9,9 +9,9 @@ backlog**.
 | | |
 |---|---|
 | Repository | https://github.com/erans12/jammi (private), branch `main` |
-| Last tested code | commit `c454b0d` = tag `stable-0.9.8` (rollback checkpoint) |
+| Last tested code | commit `c454b0d`: tag `v0.9.8-build12` and branch `checkpoint/stable-0.9.8` (rollback checkpoint) |
 | Version | 0.9.8, versionCode 23, released as GitHub Release `v0.9.8-build12` (APK attached) |
-| Handover commit | tag `handover-2026-12-07` (adds only CLAUDE.md, HANDOVER.md, docs/, README pointer; no app code changed) |
+| Handover commit | `ebc51f0`, branch `checkpoint/handover-2026-12-07` (adds only CLAUDE.md, HANDOVER.md, docs/, README pointer; no app code changed) |
 | Signing | release key of 0.9.5, cert SHA-256 `C2C351FC…1877`; stored only as GitHub secrets `JAMMI_KEYSTORE_B64`, `JAMMI_KS_PASS` |
 | Test device | Xiaomi Redmi Note 15 Pro+ (owner); the owner installs APKs from GitHub Releases |
 | Tests | 16 python/JVM scripts + 25-check numeric gate (run by build.sh); emulator E2E 38/38 on 0.9.8 |
@@ -56,7 +56,7 @@ backlog**.
   document.
 - **0.9.7:** Fixed B1–B8, B10 (partial), B13 and B14 with the numeric gate (25/25). **Then it failed on
   the real phone:** no video in takes, no Preview video, export said "No video takes".
-- **0.9.8:** Root causes found (camera timestamp base, reverb blocking, Play early-return, keyframe
+- **0.9.8** (2026-12-03): Root causes found (camera timestamp base, reverb blocking, Play early-return, keyframe
   wait). Added Mirror, Smart Mix, Recording details, Diagnostics and the real-workflow emulator E2E
   (38/38).
 - **2026-12-07, owner's device report:** recording on the real device works and combined export works.
