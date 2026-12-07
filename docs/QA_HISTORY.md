@@ -1,0 +1,135 @@
+# QA history: measured findings 0.9.6 → 0.9.8
+
+This document translates and condenses the three reports written for the owner (originally in Hebrew,
+kept as Claude Docs):
+- 0.9.6 independent QA report: https://claude.ai/artifact/HDF8Bivn8LFUVVAZBYuieg
+- 0.9.7 comparison report: https://claude.ai/artifact/UCmDxF2WrrF3wPBhhP24Nb
+- 0.9.8 root causes and tests: https://claude.ai/artifact/THDXL4hMoCBHtWipDBGzsw
+
+The bug numbers **B1–B16** come from the 0.9.6 report and are reused everywhere, including
+`qa/jvm/QaCompare.java`. The owner made that report the **binding working document** for development.
+
+## 0.9.6 audit (2026-12-02): overall score 58/100, "not ready for commercial release"
+
+The audit used two environments:
+- a standalone JVM suite with synthetic DSP measurements (branch `qa/audit`);
+- an Android 14 x86_64 emulator on GitHub Actions (run 46900452533).
+
+No real microphone, Bluetooth device, physical camera, heat or battery measurement was available.
+
+| Area | Score | Basis |
+|---|---|---|
+| Metronome & count-in | 88 | measured: 0-frame error, 0 drift after 1 h, 7 tempos |
+| Video/audio sync | 55 | AAC ~43 ms late; no drift tracking; calibration ±1 ms in clean conditions |
+| Recording quality | 60 | good design (UNPROCESSED, AGC off) but unverified on hardware |
+| Mic selection / Bluetooth | 55 | code only |
+| Mixer (pan/gain/effects) | 50 | pan OK; fixed −6 dB; weak reverb (−17 dB); limiter without lookahead |
+| Loudness / audio export | 40 | −26.8 LUFS, peak −9 dBFS, no normalisation |
+| Camera, Record→Keep→Preview | 55 | emulator OK; full path unverified on a device |
+| Previous takes visible while recording | 60 | code + emulator screenshot |
+| Video composite quality | 78 | orientation, mirror, placement, seams, colour OK; 36 px feather |
+| Export speed | 60 | emulator 1.9× duration (software codec) |
+| Memory/CPU/battery/heat | 40 | OOM with 12 × 3-min takes in a 192 MB heap |
+| Project save & crash recovery | 80 | journal recovery, truncation, atomic write |
+| UX for a pro musician | 55 | English only, no normalisation/EQ/compressor |
+| Architecture & maintainability | 40 | very long lines, giant MainActivity, no UI/device tests before |
+| Regression prevention | 60 | 13 tests; no device tests of the app itself |
+
+### Bug list (with status as of 0.9.8)
+
+| # | Severity | Problem (0.9.6) | Status |
+|---|---|---|---|
+| B1 | High | Fixed −6 dB (`dry=input*.5f`), no make-up/normalisation; export −26.8 LUFS | **Fixed 0.9.7**: unity gain + mastering to −14 LUFS |
+| B2 | High | Audio ~43 ms behind picture (AAC priming not compensated) | **Fixed 0.9.7**: 2048-frame priming measured and removed, 0.06 ms |
+| B3 | High | Recording silently cut at 3:00 | **Fixed 0.9.7**: 30 min, clear stop message |
+| B4 | High | All takes as `short[]` in heap → OOM at 12 × 3 min | **Fixed 0.9.7**: mmap `Pcm`, streamed export |
+| B5 | Medium | Limiter without lookahead (THD+N −64.7 dB, 212 ms recovery dip) | **Fixed 0.9.7**: 1.3 ms lookahead, 8× detection, two stages, −79 dB |
+| B6 | Medium | Click 25 dB louder than previous takes in headphones | **Fixed 0.9.7**: MonitorMix (3 levels), 4.8 dB difference |
+| B7 | Medium | Reverb weak (−17 dB), per-track send always Room, echo fixed 520 ms | **Fixed 0.9.7**: FDN, tempo-synced echo, compressor, Warm EQ |
+| B8 | Medium | Clock estimated from first 32 observations, no drift tracking | **Fixed 0.9.7**: whole-take drift → `videoScale` |
+| B9 | Medium | Latency probe picks a "clean" late echo in reverberant rooms (63 ms error); >600 ms rejected | **Open** |
+| B10 | Medium | No foreground service / wake lock; no free-space check | **Partly fixed 0.9.7** (storage limits); foreground service still **open** |
+| B11 | Medium | Camera "look" (manual exposure/WB) stored once, never reset; brightness differs between takes | **Open** |
+| B12 | Medium | Video start waits for a keyframe (~585 ms emulator, 0.6–1.3 s measured) | **Fixed 0.9.8**: keyframe preroll |
+| B13 | Low–Med | Denormals: silent tails 8.6–17.8× slower | **Fixed 0.9.7**: flush to zero, 0.46× |
+| B14 | Low–Med | fsync inside the AudioRecord loop | **Fixed 0.9.7**: separate thread (timing on real flash not measured) |
+| B15 | Low | Blend reduces brightness gap only 17 %→6 % (±12 % cap); ended take freezes on last frame | **Open** |
+| B16 | Low | English-only UI without RTL; deprecated ProgressDialog; huge MainActivity | **Open** (part of the UI/UX redesign backlog) |
+
+The audit confirmed these worked well: the sample-accurate metronome; combined export (orientation,
+no mirror flip, correct placement, 180/180 frames at constant 33.33 ms spacing, no black seam, clean
+stereo with ≤−107 dB crosstalk, tone level −0.02 dB); constant-power pan; numerical stability; crash
+recovery; and 600 monkey events plus 15 background/foreground cycles with no crash or ANR.
+
+## 0.9.7 (2026-12-02): 25/25 numeric checks (0.9.6 fails 19 of the same 25)
+
+`qa/jvm/QaCompare.java` uses its own independent loudness and true-peak meters and runs on both source
+trees. It is part of `build.sh`, so the build fails on any `|FAIL|`.
+
+| Measure | 0.9.6 | 0.9.7 | Target |
+|---|---|---|---|
+| Single track gain 1.0, centre, Dry | −6.02 dB | 0.00 dB | 0 dB |
+| Typical export (peak −3 dBFS) | −21.65 LUFS | −14.00 LUFS | −14 ±1 |
+| Quiet recording (peak −20 dBFS) | −38.65 LUFS | −14.00 LUFS | −14 ±1 |
+| Export true peak (16× meter) | −9.02 dBTP | −1.37 dBTP | ≤ −1.0 |
+| Very dynamic raw vocal (PLR 21 dB) | −30.3 LUFS | −16.7 LUFS, PLR 15.6 dB | −18…−13, dynamics kept |
+| Overload distortion (6 tracks) | −60.3 dB THD+N | −79.3 dB | < −50 |
+| Reverb Room/Hall at 100 %: level | −17.4/−17.0 dB | −4.2/−4.1 dB | −6…0 |
+| RT60 Room/Hall | 0.34/0.79 s | 0.76/1.84 s | 0.5–1.2 / 1.4–2.8 |
+| Echo at 80/120 BPM | 520/520 ms | 562.5/375 ms | dotted eighth |
+| Click vs previous take in headphones | click 17.7 dB louder | 4.8 dB | ±6 dB |
+| 100 ppm drift, 10-min take | 60 ms | 0.13 ms | ≤ 3 ms |
+| Max take length | 3 min, silent cut | 30 min, clear message | — |
+| 12 takes × 3 min in 192 MB heap | OOM | OK, +2.4 MB heap | — |
+| Silent tail vs music cost | 17.8× | 0.46× | ≤ 1.5× |
+
+In the emulator, the audio/video offset in export went from +42.7 ms to +0.06 ms. The true peak after
+AAC is −1.22 dBTP. Exporting 12 × 3 min plus Hall took 31 s with 2.4 MB of heap, and a 30-minute take
+opens with 0 MB of heap.
+
+The owner then tested 0.9.7 on the Redmi and it **failed**: the previous take could be heard but not
+seen, Preview played audio without video, and export failed with "Session export failed: No video takes".
+
+## 0.9.8 (2026-12-03): root causes of the 0.9.7 device failures
+
+| Reported failure | Root cause | Evidence | Fix |
+|---|---|---|---|
+| Previous take audible but invisible; Preview without video; "No video takes" | The camera reports a REALTIME (boot-time) timestamp source, but MediaCodec encoder surfaces receive **MONOTONIC** timestamps by default. Jammi shifted each frame by the boot-to-monotonic offset, so after the phone had slept once every frame looked older than the take start. All frames were dropped, and the empty file was deleted, leaving an audio-only take. | Android `OutputConfiguration` docs: for a MediaCodec/MediaRecorder output "the timestamp base is TIMESTAMP_BASE_MONOTONIC". The emulator measured timestampSource=REALTIME with the encoder on MONOTONIC. In a numeric reproduction of 3 h of sleep, 0.9.7 kept 0/150 frames. | `FrameClock` detects the base from the frames; API 33+ requests MONOTONIC; `VideoProbe` checks before registering; failures are shown and logged. Result: 150/150 frames. |
+| Second take with no audio (emulator) | The reverb calibration ran on first use and cleared its delay lines on every silent sample, blocking the recording thread for about 17 s | Diag: video-started at 858.08 s, playback-request at 875.40 s | Fixed constants + one-time clear; the first mixer is created in under 200 ms |
+| Preview / Play / single-take review silent | 0.9.7 regression: an empty buffer was treated as "nothing to play" before the streamed mix was considered | Emulator: playing=false, no AudioTrack | The condition considers `liveMix`; regression test added |
+| Start of each take without picture | Encoder waited for a new keyframe, 0.6–1.3 s | Diag: first-frame latency 596–1315 ms | Keyframe preroll |
+| Performer on the right appears on the left | The front camera image was shown and stored as the sensor sees it, not mirrored | — | Per-project Mirror; one `Composition` for preview and export; no double flip |
+
+### Emulator end-to-end results: first run vs final run (47096950569)
+
+| Step | Before fixes | 0.9.8 |
+|---|---|---|
+| Take 1 valid video | 13 frames / 1.5 s of a longer take | 54 frames, 7.0 s, video starts before audio |
+| Previous take moves during recording | frozen (100→100 ms) | real time (2916→4577 ms) |
+| Take 2 audio | "No audio recorded" | recorded, 7.4 s |
+| Both takes persisted with video | — | 2/2 |
+| Combined preview (both videos moving + audio) | not playing | both moving, audio plays |
+| Export 1080×1920 with both regions | — | 6/6 region checks match the right take |
+| After process kill and reopen | — | preview + export pass again |
+| 0.9.6-format project | — | opens and exports, each colour in its slot |
+| Mirror in export | — | slots stay, picture flips |
+| Crashes / ANR | 0/0 | 0/0 |
+
+Smart Mix (JVM):
+- pan ±15 % with 2 slots, ±20 % with 3, 30 % cap;
+- balance toward the median, ±6 dB;
+- HPF: −14.9 dB at 30 Hz, −0.06 dB at 200 Hz;
+- noise between phrases −4.75 dB, with the music itself changed by 0.09 dB;
+- crest factor 13.67 → 13.62 dB;
+- Smart Mix off is bit-identical to 0.9.7;
+- preview and export samples are identical.
+
+## Real-device status reported by the owner (2026-12-07)
+
+- **Real-device recording works, and combined video export works.** This is the first time the core
+  promise has worked on the Redmi.
+- **Preview ("Watch all takes") still fails on the device.** The emulator passes it, so the failure is
+  device-specific.
+- **Video quality and audio quality both need substantial improvement.**
+
+See HANDOVER.md for the next steps.

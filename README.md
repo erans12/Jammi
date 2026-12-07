@@ -1,5 +1,8 @@
-# Latest release: 0.9.6 (see RELEASE_0.9.6.md)
-See RELEASE_0.9.5.md for changes, verification and device limitations.
+# Jammi
+
+Latest release: **0.9.8** (see RELEASE_0.9.8.md). Developers and Claude Code: start with **CLAUDE.md** and **HANDOVER.md**; pipelines, build/CI and QA history are in `docs/`.
+
+The sections below are the historical notes of 0.8.x–0.9.1.
 
 # Jammi 0.9.1 — microphone route and portrait-video quality patch
 

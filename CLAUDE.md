@@ -1,0 +1,133 @@
+# CLAUDE.md — Jammi
+
+Read this file first, then `HANDOVER.md`. Detailed pipeline notes are in `docs/PIPELINES.md`, build/CI notes in
+`docs/BUILD_AND_RELEASE.md`, and the measured QA history in `docs/QA_HISTORY.md`.
+
+## What Jammi is
+
+Jammi is an Android phone app (package `com.jammi.studio`) for musicians. The phone stays on a tripod
+in portrait. One performer records several takes, for example sitting at different places on the same sofa
+with different instruments or voices. Jammi then combines the takes into one music video. The performer's
+copies appear side by side in one fixed room, and the takes' audio is mixed into a mastered stereo track.
+
+**Product goal:** a result comparable to Premiere plus a DAW, made simply and intuitively on the phone.
+The audience is musicians holding an instrument, so the app needs few taps and big, clear controls. The UI
+language is English and the app is portrait only.
+
+The owner (GitHub `erans12`) writes in Hebrew and tests on a **Xiaomi Redmi Note 15 Pro+**. Write
+user-facing explanations in Hebrew when talking to the owner. Code, comments and commit messages stay in
+English.
+
+## Non-negotiable rules
+
+1. **Real-device findings are authoritative.** Emulator and JVM tests only support a claim. Never report
+   a physical-device behaviour as verified unless it was tested on the device. Always state clearly what was
+   verified and what is an unverified assumption.
+2. **No regressions.** Fixes breaking features that already worked is the owner's main pain point. Before
+   changing anything, run the full test suite (below). After the change, run it again and add a regression
+   test that fails without the fix.
+3. **Prove fixes by measurement.** A fix is not done because the code compiles. Each fix needs a
+   measurable test: a numeric gate, a JVM test, or an emulator end-to-end test.
+4. **Find the root cause before fixing.** Reproduce the problem where possible. Log evidence through
+   `Diag`. No temporary hacks, no silent failures, and no black frames presented as success.
+5. **No unnecessary redesign.** Don't add screens or restyle the UI unless the task asks for it. A full
+   UI/UX redesign is a backlog item, so do it only when explicitly requested.
+6. **Preserve user data.** Every release must install over the previous one without deleting projects:
+   - same application ID `com.jammi.studio`;
+   - same signing key (certificate SHA-256
+     `C2C351FC60CCD37F4ADF19E6B3579AB7E72ABE38F9F2901040A5DB8685471877`);
+   - `versionCode` always increases;
+   - the session JSON format stays backward compatible. Use `opt*` with defaults, and never rename keys.
+7. **Never commit secrets.** No keystore, no passwords, no base64 of the key. `.gitignore` already blocks
+   `*.jks`, `*.keystore` and `*.apk`. CI reads the key from GitHub secrets (see `docs/BUILD_AND_RELEASE.md`).
+8. **Preview and export must show the same picture.** Both use `Composition` (one coordinate system:
+   full 9:16 frame, clip to the slot, feather). Mirror flips the picture, never the slot order.
+9. **Original recordings are never rewritten.** PCM and MP4 originals stay untouched. Processing is
+   non-destructive: mixer settings, Smart Mix and mastering are all applied at render time.
+10. **Ask before large or irreversible work.** Examples: an architecture rewrite, moving to Gradle,
+    changing the persistence format. Work in small stages and run the tests after each stage.
+
+## Repository layout
+
+```
+AndroidManifest.xml      versionCode / versionName live here (currently 23 / 0.9.8), minSdk 31, targetSdk 35
+build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
+res/                     icons/resources (UI is built in code, no XML layouts)
+src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
+tests/                   python-driven JVM regression tests (each compiles the needed classes with ECJ/javac)
+qa/jvm/                  QaCompare numeric acceptance gate (25 checks) + ExportPath shims per version
+qa/android/              emulator harness: QaActivity (engine), Workflow (real end-to-end UI workflow)
+.github/workflows/       build-apk.yml (signed release on main), qa-android.yml (emulator on qa/** branches)
+RELEASE_*.md             per-version notes (0.9.5 … 0.9.8); README.md holds older history (0.8.x–0.9.1)
+docs/                    PIPELINES.md, BUILD_AND_RELEASE.md, QA_HISTORY.md
+```
+
+The build uses no Gradle and has no dependencies beyond the Android SDK. Code style is dense: long
+lines, and `MainActivity` (~96 kB) holds all UI and orchestration. Match the surrounding style in small
+edits. Don't reformat whole files, because that destroys reviewable diffs.
+
+## Architecture map (who owns what)
+
+| Area | Classes |
+|---|---|
+| UI, state, orchestration, persistence | `MainActivity` (screens built in code; sheets: Scene, Mix, Microphone, Metronome, Export, Sync; `Take` model; `save()/load()` JSON with `AtomicFile`) |
+| Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
+| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, actual-route verification), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `Storage` (limits) |
+| Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
+| Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
+| Composition | `Composition` (shared geometry), `SceneLayout`, `SessionVisuals` (live preview / overlay: one `MediaPlayer` per take on `FeatherPreview` TextureViews), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder), `VideoExport` (single take), `BlendColor` |
+| Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`; "Save diagnostics" in the Export sheet) |
+
+## Build and test
+
+Local prerequisites: JDK 17, Android SDK platform 35, build-tools 35.0.0, and ECJ 3.38.0. A plain
+`javac` works for the tests.
+
+```bash
+export ANDROID_PLATFORM_JAR=$ANDROID_HOME/platforms/android-35/android.jar
+export ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0
+export ECJ_JAR=/path/to/ecj-3.38.0.jar
+# tests only (no signing key needed):
+for t in tests/test_*.py; do python3 "$t" "$ECJ_JAR" || exit 1; done
+qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |FAIL|
+# full signed build needs JAMMI_KEYSTORE and JAMMI_KS_PASS (owner only; CI does this):
+./build.sh
+```
+
+- **Release:** push to `main`. `build-apk.yml` builds, tests, signs, verifies the certificate and
+  package, and publishes the GitHub Release `v<versionName>-build<run>` with the APK. Bump `versionCode`
+  and `versionName` in `AndroidManifest.xml` and the in-app version string (`"Jammi 0.9.x"` in
+  `MainActivity.routing()`) for every release.
+- **Emulator end-to-end test:** push the same commit to a `qa/<name>` branch. `qa-android.yml` runs
+  `qa/android/run-emulator.sh` on an API 34 emulator. Read the `QA|…|PASS/FAIL` lines in the job log; the
+  `qa-out` artifact holds screenshots and logs. The emulator camera is fake (5–10 fps, a static scene) and
+  the emulator never sleeps, so the camera clock bug of 0.9.7 could not occur there.
+- Use commit messages in the existing style: `fix: …`, `E2E: …`, `diagnostics: …`.
+
+## Regression prevention checklist (every change)
+
+1. Run all `tests/test_*.py`, plus `qa/jvm/compare.sh … v097`. Note the result **before** the change.
+2. Make the change. Add or extend a test that fails without it. Use `tests/test_regressions.py` for
+   bugs found on the device.
+3. Run everything again. For changes to the camera, preview, composition, export or persistence, also run
+   the emulator workflow on a `qa/**` branch and read every `QA|` line.
+4. Check that old projects still load: the `legacy` mode of `qa/android/Workflow.java` builds a project
+   in 0.9.6 format.
+5. Write `RELEASE_<version>.md`. Keep "verified (how)" and "not verified on the phone" in separate lists.
+6. Give the owner a short acceptance checklist for the phone.
+
+## Known traps (learned the hard way)
+
+- **Camera2 timestamps:** encoder surfaces get `TIMESTAMP_BASE_MONOTONIC` by default, even when the
+  sensor reports REALTIME. Never convert frame times with the sensor's reported source. `FrameClock`
+  detects the base from the frames. A bug here produced takes with no video on the real phone in 0.9.7.
+- **The audio thread must not block:** no lazy calibration, allocation or clearing of large buffers
+  inside DSP `process()` calls. The reverb calibration once froze the first overdub for about 17 s.
+- **Empty-buffer early returns:** `startPlayback` streams the mix (`liveMix`), so an empty `data` array
+  is normal there. 0.9.7 shipped with Play/Preview silent because of exactly this check.
+- **Release encoders that never recorded** with `abandon()`, not `finish()`. A finish that waits for
+  end-of-stream blocks for about 6 s.
+- **Hardware decoders are limited:** close the camera before Preview, and don't open more players than
+  necessary.
+- **Bluetooth headset microphones** run in 16 kHz voice-call mode, which is a protocol limit. Recommend
+  the phone microphone for music.
