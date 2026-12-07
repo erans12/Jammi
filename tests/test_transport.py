@@ -23,6 +23,14 @@ public class TransportTest {
     check(TransportTiming.zeroNs(48000,inputZero+1000000000L)==inputZero,"capture timestamp origin");
    }
   }
+  TransportTiming.Steady st=new TransportTiming.Steady();
+  check(st.next(1,0)==0&&st.next(1,40)==40,"clock follows forward steps");
+  check(st.next(1,700)==700,"wall-clock fallback may run ahead");
+  check(st.next(1,520)==700&&st.backsteps==1&&st.worstBackMs==180,"a lower AudioTrack position holds the picture, never seeks back");
+  check(st.next(1,690)==700&&st.next(1,733)==733,"resumes once audio catches up");
+  check(st.next(2,3000)==3000&&st.next(2,0)==3000,"new playback starts a fresh clock, then is monotonic");
+  check(st.next(3,0)==0&&st.backsteps==0,"restart from 0 is a new epoch, not a backstep");
+  System.out.println("PASS: preview clock is monotonic within a playback, fresh per playback");
   System.out.println("PASS: continuous count-in/backing boundary, 16 tempo/meter combinations, 5 startup delays, timestamp mapping");
  }
 }'''

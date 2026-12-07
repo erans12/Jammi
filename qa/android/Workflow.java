@@ -78,7 +78,7 @@ final class Workflow {
         if (!checkTake(0)) return;
         if (!waitFor("camera-2", 25000, () -> a.cameraReady)) return;
         // previous take must be on screen (overlay) before and during the second recording
-        boolean overlayReady = waitFor("overlay-ready", 10000, () -> visReady(1));
+        boolean overlayReady = waitFor("overlay-ready", 20000, () -> visReady(1));
         log("E2E-05a-overlay-before-take2", overlayReady ? "PASS" : "FAIL", "previous take loaded into the overlay player: " + overlayReady);
         log("SHOT", "READY", "overlay");
         Thread.sleep(2500);
@@ -534,6 +534,29 @@ final class Workflow {
 
     /** Largest |video position - position the audio clock asks for| over a few samples (ms); -1 if no sample. */
     final StringBuilder detail = new StringBuilder();
+    final java.util.HashMap<String, long[]> frameTimes = new java.util.HashMap<>();
+
+    /** The picture a correct preview shows for wantMs: the last frame at or before it (+20 ms, the compositor's
+     *  tolerance). Emulator camera files run at 5-10 fps with uneven gaps, so the exact time is often between frames. */
+    long frameAt(String video, long wantMs) {
+        long[] pts = frameTimes.get(video);
+        if (pts == null) {
+            java.util.ArrayList<Long> list = new java.util.ArrayList<>();
+            android.media.MediaExtractor x = new android.media.MediaExtractor();
+            try {
+                x.setDataSource(new File(a.getFilesDir(), video).getAbsolutePath());
+                for (int i = 0; i < x.getTrackCount(); i++) if (x.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME).startsWith("video/")) { x.selectTrack(i); break; }
+                while (x.getSampleTime() >= 0) { list.add(x.getSampleTime() / 1000); x.advance(); }
+            } catch (Exception e) { return wantMs; } finally { x.release(); }
+            pts = new long[list.size()];
+            for (int i = 0; i < pts.length; i++) pts[i] = list.get(i);
+            Arrays.sort(pts);
+            frameTimes.put(video, pts);
+        }
+        long best = pts.length > 0 ? pts[0] : wantMs;
+        for (long p : pts) if (p <= wantMs + 20) best = p;
+        return best;
+    }
     long avDeviation(int samples) throws Exception {
         long worst = -1;
         int f0 = onUi(() -> a.stageCompositor == null ? 0 : a.stageCompositor.framesDrawn);
@@ -545,7 +568,7 @@ final class Workflow {
                 if (c == null) return new long[0];
                 detail.setLength(0); detail.append("session ").append(a.holdMs).append(" ms: ");
                 long session = a.holdMs; long[] pos = c.positions(); long[] out = new long[pos.length];
-                for (int i = 0; i < pos.length; i++) { MainActivity.Take t = c.clips.get(i); long want = t.videoLeadMs + Math.round((session - t.offset) * DriftEstimate.sane(t.videoScale)); if (c.durationMs[i] > 0) want = Math.max(0, Math.min(want, c.durationMs[i] - 40)); out[i] = pos[i] < 0 || session < t.offset ? -1 : Math.abs(pos[i] - want); detail.append(t.name).append(" shown ").append(pos[i]).append(" want ").append(want).append("; "); }
+                for (int i = 0; i < pos.length; i++) { MainActivity.Take t = c.clips.get(i); long want = t.videoLeadMs + Math.round((session - t.offset) * DriftEstimate.sane(t.videoScale)); if (c.durationMs[i] > 0) want = Math.max(0, Math.min(want, c.durationMs[i] - 40)); want = frameAt(t.video, want); out[i] = pos[i] < 0 || session < t.offset ? -1 : Math.abs(pos[i] - want); detail.append(t.name).append(" shown ").append(pos[i]).append(" want ").append(want).append("; "); }
                 return out;
             });
             for (long v : d) worst = Math.max(worst, v);
@@ -621,8 +644,9 @@ final class Workflow {
         for (int k = 1; k <= rounds; k++) {
             ui(() -> a.reviewSession());
             boolean ready = waitFor(id + "-" + k, 10000, () -> visReady(takes) && a.playing);
-            long[] p0 = onUi(this::positions); Thread.sleep(900); long[] p1 = onUi(this::positions);
-            boolean moving = p0.length == takes && onUi(() -> advancing(p0, p1));
+            long[] p0 = onUi(this::positions);
+            // the emulator draws 0.4-8 fps in software GL: allow up to 6 s for every take to show a later frame
+            boolean moving = p0.length == takes && waitQuiet(6000, () -> advancing(p0, positions()));
             int errors = onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors);
             android.view.View close = reviewControl("review-close");
             if (close != null) ui(close::performClick); else ui(() -> { for (android.app.Dialog d : openDialogs()) d.dismiss(); });

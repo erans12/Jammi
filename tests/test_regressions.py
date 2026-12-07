@@ -116,3 +116,5 @@ assert 'if(exporting){overlayDeferred=true;' in ready and 'else prepareVisuals(s
 assert 'had|=overlayDeferred;overlayDeferred=false;' in main10, 'a deferred overlay is restored when the export ends'
 assert '"close-timeout"' in stage10, 'a compositor that outlives close() is logged'
 print('PASS: overlay is deferred while an export runs')
+assert 'long ms=steadyClock.next(playbackBeganNs,raw);' in main10, 'preview clock must be monotonic within one playback (0.10 E2E run 5: take jumped back to 0)'
+print('PASS: preview picture clock never steps back during playback')
