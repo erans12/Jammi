@@ -24,6 +24,21 @@ public class VideoQualityTest {
   // variable frame rate camera in a dim room: 15 fps is not 'dropped' when every interval is the same
   long[] v=new long[150];for(int i=0;i<150;i++)v[i]=i*66667L;VideoSpec.Stats vs=VideoSpec.measure(v,150,1);ok(vs.dropped==0&&Math.abs(vs.fps-15)<0.01,"15 fps "+vs);
   ok(VideoSpec.measure(new long[1],1,10).frames==1,"single frame");
+  // 4-take live preview with decoders slower than real time: each pass only 2 takes get a new frame (33 ms of video
+  // each) while the clock moves 33 ms. A fixed 0..3 order froze takes 3 and 4 (0.10 E2E run 12); lag-first must not.
+  for(int mode=0;mode<2;mode++){
+   long[] shown={0,0,0,0};long clock=0;long[] want=new long[4];
+   for(int pass=0;pass<300;pass++){clock+=33333;for(int i=0;i<4;i++)want[i]=clock;
+    int[] ord=mode==0?new int[]{0,1,2,3}:VideoSpec.decodeOrder(want,shown);
+    for(int k=0;k<2;k++){int i=ord[k];if(shown[i]<want[i])shown[i]+=33333;}}
+   long min=Long.MAX_VALUE,max=0;for(long x:shown){min=Math.min(min,x);max=Math.max(max,x);}
+   if(mode==0)ok(min==0,"fixed order reproduces the frozen takes "+java.util.Arrays.toString(shown));
+   else ok(min>4000000&&max-min<=33333,"lag-first: every take advances and stays within one frame of the others "+java.util.Arrays.toString(shown));
+  }
+  long N=Long.MIN_VALUE;
+  ok(java.util.Arrays.equals(VideoSpec.decodeOrder(new long[]{5000000,5000000,5000000,5000000},new long[]{4900000,-1,3000000,4000000}),new int[]{1,2,3,0}),"no picture first, then largest lag");
+  ok(java.util.Arrays.equals(VideoSpec.decodeOrder(new long[]{N,1000000,1000000},new long[]{0,900000,900000}),new int[]{1,2,0}),"takes without a target last, ties keep take order");
+  System.out.println("PASS: 4-take live preview decode order keeps every take moving when decoders are slower than real time");
   System.out.println("PASS: video targets 4/8/16/45 Mbit/s, measured bitrate, fps and dropped frames (owner's 3.84 Mbit/s export reproduced)");
  }
 }"""

@@ -168,7 +168,10 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 }
             }
             status = opened == clips.size() ? "playing" : "decoders " + opened + "/" + clips.size();
-            boolean[] slowReported = new boolean[live.length];
+            boolean[] slowReported = new boolean[live.length], stallReported = new boolean[live.length];
+            long[] lastShown = new long[live.length], lastMoveMs = new long[live.length];
+            int stallReports = 0;
+            java.util.Arrays.fill(lastShown, Long.MIN_VALUE);
             long lastHeld = 0, lastDrawnMs = Long.MIN_VALUE;
             int lastW = -1, lastH = -1;
             int idleReports = 0;
@@ -183,12 +186,22 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 boolean changed = ms != lastDrawnMs || w != lastW || h != lastH;
                 long budget = Math.max(4, 24 / Math.max(1, clips.size()));
                 long t0 = System.nanoTime();
+                long[] wantUs = new long[live.length], shownUs = new long[live.length];
                 for (int i = 0; i < live.length; i++) {
                     SessionExport.Clip c = live[i];
-                    if (c == null) continue;
+                    if (c == null) { wantUs[i] = Long.MIN_VALUE; continue; }
                     MainActivity.Take t = c.take;
                     long time = t.videoLeadMs + Math.round((ms - t.offset) * DriftEstimate.sane(t.videoScale));
-                    if (ms < t.offset || time < 0) continue;
+                    wantUs[i] = ms < t.offset || time < 0 ? Long.MIN_VALUE : time * 1000;
+                    shownUs[i] = c.shownPts;
+                }
+                // The take furthest behind its target decodes first: with decoders slower than real time, a fixed order
+                // left the last takes frozen (0.10 E2E: 4-take Preview, takes 3 and 4 not moving).
+                for (int i : VideoSpec.decodeOrder(wantUs, shownUs)) {
+                    SessionExport.Clip c = live[i];
+                    if (c == null || wantUs[i] == Long.MIN_VALUE) continue;
+                    MainActivity.Take t = c.take;
+                    long time = wantUs[i] / 1000;
                     try {
                         long before = c.shownPts;
                         if (c.advanceLive(time * 1000, budget)) changed = true;
@@ -196,6 +209,8 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                         if (!c.hasImage && !slowReported[i] && since() > 5000) { slowReported[i] = true; Diag.log("composition", "first-frame-slow", "name", t.name, "mode", mode, "ms", since(), "targetMs", time, "decodedPts", c.pts, "heldPts", c.heldPts, "seekedTo", c.seekedTo, "pendingPts", c.pendingPts, "latchWaits", c.latchWaits, "lateShown", c.lateShown, "inputEnd", c.inputEnd, "outputEnd", c.outputEnd); }
                         if (c.hasImage && !ready.get(i)) { ready.set(i, true); Diag.log("composition", "first-frame", "name", t.name, "mode", mode, "ms", since()); }
                         synchronized (positionMs) { positionMs[i] = c.shownPts < 0 ? -1 : c.shownPts / 1000; }
+                        if (c.shownPts != lastShown[i]) { lastShown[i] = c.shownPts; lastMoveMs[i] = ms; stallReported[i] = false; }
+                        else if (c.hasImage && ms - lastMoveMs[i] > 2000 && time * 1000 > c.shownPts + 500000 && !stallReported[i] && stallReports < 12) { stallReported[i] = true; stallReports++; Diag.log("composition", "clip-stalled", "name", t.name, "mode", mode, "sessionMs", ms, "targetMs", time, "shownMs", c.shownPts / 1000, "decodedMs", c.pts / 1000, "seekedTo", c.seekedTo, "heldPts", c.heldPts, "pendingPts", c.pendingPts, "sinceSeekMs", (System.nanoTime() - c.seekNs) / 1000000, "lateShown", c.lateShown, "dropped", c.dropped, "inputEnd", c.inputEnd, "outputEnd", c.outputEnd, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0); }
                     } catch (Exception e) {
                         decoderErrors++;
                         Diag.error("composition", "decoder-error", e, "name", t.name, "mode", mode, "sessionMs", ms);

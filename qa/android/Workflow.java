@@ -394,11 +394,16 @@ final class Workflow {
         if (!waitFor("four-open", 15000, () -> a.takes.size() == 4 && !a.busy)) return;
         ui(() -> a.reviewSession());
         boolean ready = waitFor("four-ready", 15000, () -> visReady(4) && a.playing);
-        long[] p0 = onUi(this::positions); Thread.sleep(1200); long[] p1 = onUi(this::positions);
+        long[] p0 = onUi(this::positions);
+        // Mandatory (owner, 0.10): every one of the 4 takes must show a later frame while playing, at any frame rate.
+        // Up to 6 s for software GL at 0.4-8 fps; a take that never advances is a functional failure, never INFO.
+        waitQuiet(6000, () -> advancing(p0, positions()));
+        long[] p1 = onUi(this::positions);
         int moving = 0;
         for (int i = 0; i < Math.min(p0.length, p1.length); i++) if (p1[i] > p0[i]) moving++;
         long dev = avDeviation(4);
-        log("E2E-16-four-take-preview", !ready || moving == 0 ? "FAIL" : moving < 4 && lastFps >= 15 ? "FAIL" : syncStatus(dev), "4 takes in Preview: ready=" + ready + ", " + moving + "/4 videos advancing (" + Arrays.toString(p0) + " -> " + Arrays.toString(p1) + "), largest A/V deviation " + dev + " ms, decoder errors " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors) + fpsNote());
+        log("E2E-16-four-take-moving", ready && moving == 4 ? "PASS" : "FAIL", "every take advances in 4-take Preview: " + moving + "/4 (" + Arrays.toString(p0) + " -> " + Arrays.toString(p1) + "), decoder errors " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors) + fpsNote());
+        log("E2E-16-four-take-preview", !ready || moving < 4 ? "FAIL" : syncStatus(dev), "4 takes in Preview: ready=" + ready + ", " + moving + "/4 videos advancing (" + Arrays.toString(p0) + " -> " + Arrays.toString(p1) + "), largest A/V deviation " + dev + " ms, decoder errors " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.decoderErrors) + fpsNote());
         log("SHOT", "READY", "preview-4");
         Thread.sleep(1500);
         ui(() -> { a.stopAll(); for (android.app.Dialog d : openDialogs()) d.dismiss(); });

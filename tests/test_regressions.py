@@ -134,3 +134,10 @@ print('PASS: live preview keeps a late-signalled frame pending instead of losing
 assert 'if(fed){decoder.flush();if(!outputSeen)queueCsd();}' in export10, 'no flush before feeding; csd resubmitted after an early flush'
 assert 'BUFFER_FLAG_CODEC_CONFIG' in export10[export10.index('void queueCsd'):export10.index('void queueCsd')+600], 'csd queued as codec config'
 print('PASS: an early preview seek keeps the decoder able to decode')
+# Owner, 0.10: 4-take Preview with only 2 takes moving is a functional failure. App: lag-first decode order
+# (simulated in test_video_quality.py). Harness: the movement check is mandatory and never downgraded to INFO.
+assert 'for (int i : VideoSpec.decodeOrder(wantUs, shownUs)) {' in stage10, 'live preview decodes the take furthest behind first'
+wf=(root/'qa/android/Workflow.java').read_text()
+assert 'log("E2E-16-four-take-moving", ready && moving == 4 ? "PASS" : "FAIL"' in wf, 'E2E: all 4 takes must advance (mandatory)'
+assert 'log("E2E-16-four-take-preview", !ready || moving < 4 ? "FAIL"' in wf, 'E2E: 4-take preview fails whenever a take is frozen'
+print('PASS: 4-take Preview keeps every take moving (decode order + mandatory E2E check)')

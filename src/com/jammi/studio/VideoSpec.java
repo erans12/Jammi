@@ -57,4 +57,20 @@ final class VideoSpec {
         }
         return s;
     }
+
+    /** Decode order for one pass: takes with a target first, the one furthest behind its target (or with no picture yet) first. Pure, JVM-tested.
+     *  0.10 E2E: with decoders slower than real time a fixed order left the last of 4 takes frozen. */
+    static int[] decodeOrder(long[] wantUs, long[] shownUs) {
+        Integer[] idx = new Integer[wantUs.length];
+        for (int i = 0; i < idx.length; i++) idx[i] = i;
+        java.util.Arrays.sort(idx, (a, b) -> {
+            boolean ta = wantUs[a] != Long.MIN_VALUE, tb = wantUs[b] != Long.MIN_VALUE;
+            if (ta != tb) return ta ? -1 : 1;
+            long la = shownUs[a] < 0 ? Long.MAX_VALUE : wantUs[a] - shownUs[a], lb = shownUs[b] < 0 ? Long.MAX_VALUE : wantUs[b] - shownUs[b];
+            return la != lb ? Long.compare(lb, la) : Integer.compare(a, b);
+        });
+        int[] out = new int[idx.length];
+        for (int i = 0; i < out.length; i++) out[i] = idx[i];
+        return out;
+    }
 }
