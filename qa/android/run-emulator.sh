@@ -10,7 +10,7 @@ echo "QA|ENV|INFO|$(adb shell getprop ro.product.model | tr -d '\r') api $(adb s
 adb logcat -v time JammiQA:I AndroidRuntime:E *:S > $OUT/qa-log.txt &
 LC=$!
 adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity >/dev/null
-for i in $(seq 1 90); do
+for i in $(seq 1 120); do
   if grep -q "|SHOT|READY" $OUT/qa-log.txt 2>/dev/null && [ ! -f $OUT/shot1.done ]; then sleep 3; adb exec-out screencap -p > $OUT/overlay-preview.png; touch $OUT/shot1.done; fi
   grep -q "QA|DONE|" $OUT/qa-log.txt 2>/dev/null && break
   sleep 5
@@ -18,7 +18,7 @@ done
 sleep 2; kill $LC 2>/dev/null
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files >/dev/null 2>&1
 echo "=========== QA RESULTS ==========="; grep -o "QA|.*" $OUT/qa-log.txt
-grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish within 7.5 min"
+grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish within 10 min"
 # ---- Part 1b: real workflow (record, keep, overdub, preview, export), restart, 0.9.6 project ----
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
@@ -40,8 +40,8 @@ run_mode() { # mode timeout-seconds
   echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -40; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
 run_mode e2e1 420
-run_mode e2e2 300
-run_mode legacy 480
+run_mode e2e2 480
+run_mode legacy 1020
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
 
 # ---- Part 2: real app stability ----

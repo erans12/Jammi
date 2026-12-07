@@ -37,11 +37,16 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
     final ArrayList<MainActivity.Take> clips = new ArrayList<>();
     final List<Boolean> ready = Collections.synchronizedList(new ArrayList<>());
     final long[] positionMs;
+    /** Video duration of each clip in ms (0 until its decoder opens), for the QA harness. */
+    final long[] durationMs;
     final long created = SystemClock.elapsedRealtime();
     volatile boolean closed = false;
     volatile Failure onFailure;
     volatile String status = "starting";
     volatile int framesDrawn = 0, seeks = 0, decoderErrors = 0;
+    /** Time spent per drawn frame (ns, summed): decoding, drawing, handing the frame to the view. */
+    long decodeNs, drawNs, swapNs;
+    String timing() { int n = Math.max(1, framesDrawn); return String.format(java.util.Locale.US, "decode %.1f ms, draw %.1f ms, swap %.1f ms per frame", decodeNs / 1e6 / n, drawNs / 1e6 / n, swapNs / 1e6 / n); }
     private final Object lock = new Object();
     private SurfaceTexture texture;
     private int width, height;
@@ -72,6 +77,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         Collections.sort(clips, (a, b) -> Integer.compare(a.sceneSlot, b.sceneSlot));
         loopMs = longest;
         positionMs = new long[clips.size()];
+        durationMs = new long[clips.size()];
         java.util.Arrays.fill(positionMs, -1);
         view = new TextureView(context);
         view.setOpaque(!overlay);
@@ -114,7 +120,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         Thread t = thread;
         if (t != null) try { t.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
-        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "seeks", seeks, "decoderErrors", decoderErrors, "status", status);
+        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing(), "seeks", seeks, "decoderErrors", decoderErrors, "status", status);
     }
 
     private void run() {
@@ -153,6 +159,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 try {
                     c.open(new File(dir, t.video), t, handler);
                     live[i] = c;
+                    durationMs[i] = c.duration / 1000;
                     opened++;
                     Diag.log("composition", "decoder-open", "name", t.name, "mode", mode, "size", c.width + "x" + c.height, "ms", since());
                 } catch (Exception e) {
@@ -172,6 +179,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 if (ms == IDLE) ms = overlay ? (SystemClock.elapsedRealtime() - origin) % loopMs : lastHeld;
                 else lastHeld = ms;
                 long budget = Math.max(4, 24 / Math.max(1, clips.size()));
+                long t0 = System.nanoTime();
                 for (int i = 0; i < live.length; i++) {
                     SessionExport.Clip c = live[i];
                     if (c == null) continue;
@@ -192,6 +200,8 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                         ready.set(i, false);
                     }
                 }
+                long t1 = System.nanoTime();
+                decodeNs += t1 - t0;
                 GLES20.glViewport(0, 0, w, h);
                 if (overlay) GLES20.glClearColor(0, 0, 0, 0);
                 else GLES20.glClearColor(SessionExport.BACKDROP[0], SessionExport.BACKDROP[1], SessionExport.BACKDROP[2], 1);
@@ -215,9 +225,12 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                     }
                     index++;
                 }
+                long t2 = System.nanoTime();
+                drawNs += t2 - t1;
                 gl.swap();
+                swapNs += System.nanoTime() - t2;
                 framesDrawn++;
-                if (framesDrawn % 150 == 0 && (!overlay || idleReports++ < 3)) Diag.log("composition", "visual-sync", "mode", mode, "sessionMs", ms, "positions", java.util.Arrays.toString(positions()), "seeks", seeks, "frames", framesDrawn);
+                if (framesDrawn % 150 == 0 && (!overlay || idleReports++ < 3)) Diag.log("composition", "visual-sync", "mode", mode, "sessionMs", ms, "positions", java.util.Arrays.toString(positions()), "seeks", seeks, "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing());
                 long spent = SystemClock.elapsedRealtime() - frameStart;
                 if (spent < 33) Thread.sleep(33 - spent);
             }
