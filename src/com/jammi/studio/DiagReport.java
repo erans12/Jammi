@@ -62,6 +62,10 @@ final class DiagReport {
             .append(" · mirror ").append(a.mirror).append(" · front camera ").append(a.frontCamera).append(" · template ").append(a.template).append("\n");
         p.append("Mix: Smart Mix ").append(a.smartMix).append(" · preset ").append(a.preset).append(" · effect ").append(a.effectMix)
             .append(" · backing ").append(a.backingLevel).append(" · headphones ").append(a.headphoneLevel).append("\n");
+        p.append("Solo: ").append(MainActivity.Take.soloActive).append(" · input choice: ").append(a.inputChoice().isEmpty() ? (a.headsetMic ? "headphone microphone" : "phone microphone") : RecordingRoute.name(a.inputChoice()) + " (explicit USB/wired)").append("\n");
+        try { p.append("Export plan: ").append(a.exportTier().label).append(" · chosen ").append(a.exportPreset()).append(" · encoder max height ").append(a.encoderMaxHeight).append("\n"); } catch (Exception e) { p.append("Export plan: unavailable (").append(e).append(")\n"); }
+        StageCompositor c = a.stageCompositor;
+        p.append("Preview engine: ").append(c != null ? "GL compositor (" + c.mode + ", " + c.status + ", frames " + c.framesDrawn + ", seeks " + c.seeks + ", decoder errors " + c.decoderErrors + ")" : a.sessionVisuals != null ? "MediaPlayer fallback" : "closed").append(a.legacyVisuals ? " · GL failed earlier, fallback active" : "").append("\n");
         p.append("Metronome: ").append(a.metroOn ? "on" : "off").append(" · ").append(a.bpm).append(" BPM ").append(a.beatsPerBar).append("/4 · count-in ").append(a.countIn).append(" s\n");
         p.append("State now: recording ").append(a.recording).append(" · playing ").append(a.playing).append(" · exporting ").append(a.exporting)
             .append(" · camera ready ").append(a.cameraReady).append(" · preview open ").append(a.reviewOpen)
