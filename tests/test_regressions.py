@@ -109,14 +109,15 @@ assert 'if(p<t-40000&&!eos){showLive(index,p);lateShown++;if(pendingPts>=0)retur
 assert "if(p<=t+20000||eos||!hasImage){showLive(index,p);return pendingPts<0;}" in export10, 'first picture of a clip is shown even after the target (idle overlay stayed empty)'
 live=export10[export10.index('boolean advanceLive'):export10.index('boolean advanceLive')+3600]
 assert live.count('dropped++')==1 and 'if(hasImage&&p<shownPts&&t>shownPts&&!eos){decoder.releaseOutputBuffer(index,false);dropped++;continue;}' in live, 'only frames older than the shown picture during a forward catch-up are discarded (no backwards flash, 0.10 E2E run 9)'
-assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'session export releases the preview decoders'
+assert 'final boolean hadOverlay=visualsOn();final boolean hadCamera=videoCapture!=null||cameraOpening;closeCamera();' in main10, 'session export releases the camera, its encoder and the preview decoders (0.10 E2E runs 4, 10)'
 print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')
 assert 'Math.min(1, host.getChildCount())' in stage10, 'overlay on a stage without a camera view must not throw (0.10 engine harness crash)'
 print('PASS: overlay insertion index is safe on an empty stage')
 # 0.10 E2E run 4: Preview closed -> camera reopened asynchronously -> its ready() built the overlay while the export ran -> "Decoder stalled: Take 2".
 ready=main10[main10.index('public void ready(){'):]; ready=ready[:ready.index('say(')]
 assert 'if(exporting){overlayDeferred=true;' in ready and 'else prepareVisuals(stage,true)' in ready, 'camera ready must not start the overlay during an export'
-assert 'had|=overlayDeferred;overlayDeferred=false;' in main10, 'a deferred overlay is restored when the export ends'
+assert 'if(exporting){overlayDeferred=true;Diag.log("camera","open-deferred"' in main10, 'the camera may not reopen during an export'
+assert 'if(!cameraReady)prepareCamera();else if(sharedStage' in main10, 'the camera (and with it the overlay) comes back when the export ends'
 assert '"close-timeout"' in stage10, 'a compositor that outlives close() is logged'
 print('PASS: overlay is deferred while an export runs')
 assert 'long ms=steadyClock.next(playbackBeganNs,raw);' in main10, 'preview clock must be monotonic within one playback (0.10 E2E run 5: take jumped back to 0)'
