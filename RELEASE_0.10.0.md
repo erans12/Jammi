@@ -40,7 +40,7 @@ Built on branch `claude/nifty-pasteur-jk3moj` at commit `32f3ed9` (includes the 
   3 s forward-seek limit, late frames onto the texture, no backwards flash, no flush before the first output,
   pending-frame latching, monotonic picture clock (`TransportTiming.Steady`, 6 cases), export closes camera and
   visuals, overlay index on an empty stage). Each guard was checked to fail without its fix.
-- **Emulator end-to-end** (API 34, `qa-android.yml` on this branch, 12 runs, each fixing what the previous one found; final run 47899278481: **75 PASS, 0 FAIL**;
+- **Emulator end-to-end** (API 34, `qa-android.yml` on this branch, 12 runs, each fixing what the previous one found; final run 47911337391 on the released commit: **76 PASS, 0 FAIL** (incl. mandatory 4-take movement 4/4);
   see `docs/QA_HISTORY.md`): Preview drawn by the GL compositor with 0 decoder errors; stays open after a touch
   outside; restart, pause, paused seek (0 ms from the correct frame), Mix over Preview; 5/5 repeated open → play →
   close rounds; 4-take Preview with all 4 pictures moving;

@@ -169,6 +169,7 @@ JVM: 20/20 `tests/test_*.py` (new: `test_video_quality`, `test_export_plan`, `te
 | 10 (47889871515) | 35309fb | 67 PASS / 2 FAIL | preview checks all pass; export "Decoder stalled" again with the overlay closed: the camera and its preroll encoder had reopened beside the export → export closes the camera too; it reopens afterwards |
 | 11 (47895541139) | 540ca92 | 71 PASS / 1 FAIL, 0 crash/ANR | every export passes, 3× faster (8 s 1080p: 23–25 s instead of 67–74 s); one 1.5 s movement window too short at 0.9–3 fps → 6 s window, as in the repeated-Preview check |
 | **12 (47899278481)** | 2388250 | **75 PASS / 0 FAIL**, 0 crash/ANR | clean run: overlay before take 2, combined Preview, paused seek 0 ms, 5/5 repeats, preview == export 7.9/255, all exports; 8 s 1080p export 17–20 s, 4 takes 24 s, Free 480p 30 s in 32 s, Premium 720p 35 s in 43 s |
+| **13 (47911337391)** | 32f3ed9 (= APK `v0.10.0-build15`) | **76 PASS / 0 FAIL**, 0 crash/ANR | owner: a frozen take in 4-take Preview is a failure → lag-first decode order; new mandatory `E2E-16-four-take-moving` PASS 4/4 (`[2033,2000,2000,2033] → [4000,4000,4033,4000]`), 0 decoder errors, no `clip-stalled` |
 
 Measured on the emulator (runs 3–4):
 - Preview engine: GL compositor, 0 decoder errors; touch outside keeps it open; restart, pause, Mix over Preview;
