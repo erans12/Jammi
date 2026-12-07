@@ -34,6 +34,13 @@ final class Workflow {
         return t;
     }
 
+    /** Like waitFor, without the WAIT FAIL line: for checks whose own line decides PASS / INFO / FAIL. */
+    boolean waitQuiet(long ms, Callable<Boolean> cond) throws Exception {
+        long end = SystemClock.elapsedRealtime() + ms;
+        while (SystemClock.elapsedRealtime() < end) { if (onUi(cond)) return true; Thread.sleep(200); }
+        return false;
+    }
+
     boolean waitFor(String what, long ms, Callable<Boolean> cond) throws Exception {
         long end = SystemClock.elapsedRealtime() + ms;
         while (SystemClock.elapsedRealtime() < end) {
@@ -500,7 +507,7 @@ final class Workflow {
         ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
         log(id + "-diagnostics-buttons", buttons.contains("Copy diagnostics:visible") && buttons.contains("Share diagnostics:visible") && buttons.contains("Save diagnostics") ? "PASS" : "FAIL", "export sheet: " + buttons);
         ui(() -> a.copyDiagnostics());
-        boolean copied = waitFor(id + "-copy", 30000, () -> { if (a.diagWorking) return false; android.content.ClipboardManager cb = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE); android.content.ClipData c = cb.getPrimaryClip(); return c != null && c.getItemCount() > 0 && String.valueOf(c.getItemAt(0).getText()).startsWith("===== Jammi diagnostics report"); });
+        boolean copied = waitQuiet(30000, () -> { if (a.diagWorking) return false; android.content.ClipboardManager cb = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE); android.content.ClipData c = cb.getPrimaryClip(); return c != null && c.getItemCount() > 0 && String.valueOf(c.getItemAt(0).getText()).startsWith("===== Jammi diagnostics report"); });
         boolean emulatorPipe = !copied && onUi(() -> a.message != null && a.message.getText().toString().startsWith("Diagnostics copied")) && android.os.Build.HARDWARE.contains("ranchu");
         // The emulator's host clipboard bridge rejects clips over ~48 KB ("ClipboardPipe: guest clipboard size too large") and the read-back fails;
         // that is the emulator, not the app, so it is reported as INFO and must be checked on the phone.
@@ -526,6 +533,7 @@ final class Workflow {
     double lastFps = -1;
 
     /** Largest |video position - position the audio clock asks for| over a few samples (ms); -1 if no sample. */
+    final StringBuilder detail = new StringBuilder();
     long avDeviation(int samples) throws Exception {
         long worst = -1;
         int f0 = onUi(() -> a.stageCompositor == null ? 0 : a.stageCompositor.framesDrawn);
@@ -535,8 +543,9 @@ final class Workflow {
             long[] d = onUi(() -> {
                 StageCompositor c = a.stageCompositor;
                 if (c == null) return new long[0];
+                detail.setLength(0); detail.append("session ").append(a.holdMs).append(" ms: ");
                 long session = a.holdMs; long[] pos = c.positions(); long[] out = new long[pos.length];
-                for (int i = 0; i < pos.length; i++) { MainActivity.Take t = c.clips.get(i); long want = t.videoLeadMs + Math.round((session - t.offset) * DriftEstimate.sane(t.videoScale)); if (c.durationMs[i] > 0) want = Math.max(0, Math.min(want, c.durationMs[i] - 40)); out[i] = pos[i] < 0 || session < t.offset ? -1 : Math.abs(pos[i] - want); }
+                for (int i = 0; i < pos.length; i++) { MainActivity.Take t = c.clips.get(i); long want = t.videoLeadMs + Math.round((session - t.offset) * DriftEstimate.sane(t.videoScale)); if (c.durationMs[i] > 0) want = Math.max(0, Math.min(want, c.durationMs[i] - 40)); out[i] = pos[i] < 0 || session < t.offset ? -1 : Math.abs(pos[i] - want); detail.append(t.name).append(" shown ").append(pos[i]).append(" want ").append(want).append("; "); }
                 return out;
             });
             for (long v : d) worst = Math.max(worst, v);
@@ -585,9 +594,9 @@ final class Workflow {
         // seek while paused: the picture follows the scrubbed position
         ui(() -> a.holdMs = 3000);
         Thread.sleep(1200);
-        for (int k = 0; k < 10; k++) { long[] x = onUi(this::positions); Thread.sleep(400); if (Arrays.equals(x, onUi(this::positions))) break; }
+        int stable = 0; for (int k = 0; k < 20 && stable < 2; k++) { long[] x = onUi(this::positions); Thread.sleep(400); stable = Arrays.equals(x, onUi(this::positions)) ? stable + 1 : 0; }
         long seekDev = avDeviation(1);
-        log(id + "k-seek-paused", seekDev >= 0 && seekDev <= 250 ? "PASS" : "FAIL", "scrubbed to 3.0 s while paused: largest picture deviation " + seekDev + " ms");
+        log(id + "k-seek-paused", seekDev >= 0 && seekDev <= 250 ? "PASS" : "FAIL", "scrubbed to 3.0 s while paused: largest picture deviation " + seekDev + " ms (" + detail + "seeks " + onUi(() -> a.stageCompositor == null ? -1 : a.stageCompositor.seeks) + ")");
         // play again from there, then restart from 0
         if (toggle != null) ui(toggle::performClick);
         boolean resumed = waitFor(id + "-resume", 5000, () -> a.playing);

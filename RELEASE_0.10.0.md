@@ -27,7 +27,7 @@ Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the o
 
 ## Verified (how)
 
-- **JVM:** all 21 `tests/test_*.py` pass (new: `test_video_quality.py`, `test_export_plan.py`,
+- **JVM:** all 20 `tests/test_*.py` pass (new: `test_video_quality.py`, `test_export_plan.py`,
   `test_external_input.py`; `test_regressions.py` extended), numeric gate 25/25. They measure: bitrate table and
   frame statistics (dropped frames from timestamp gaps); every tier × preset × source × encoder combination,
   Free 30 s cap, watermark placement outside the performer slots, size estimates; USB/wired input selection

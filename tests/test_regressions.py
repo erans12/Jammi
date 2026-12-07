@@ -110,3 +110,9 @@ assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'sessio
 print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')
 assert 'Math.min(1, host.getChildCount())' in stage10, 'overlay on a stage without a camera view must not throw (0.10 engine harness crash)'
 print('PASS: overlay insertion index is safe on an empty stage')
+# 0.10 E2E run 4: Preview closed -> camera reopened asynchronously -> its ready() built the overlay while the export ran -> "Decoder stalled: Take 2".
+ready=main10[main10.index('public void ready(){'):]; ready=ready[:ready.index('say(')]
+assert 'if(exporting){overlayDeferred=true;' in ready and 'else prepareVisuals(stage,true)' in ready, 'camera ready must not start the overlay during an export'
+assert 'had|=overlayDeferred;overlayDeferred=false;' in main10, 'a deferred overlay is restored when the export ends'
+assert '"close-timeout"' in stage10, 'a compositor that outlives close() is logged'
+print('PASS: overlay is deferred while an export runs')

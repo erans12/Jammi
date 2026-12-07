@@ -117,6 +117,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         synchronized (lock) { lock.notifyAll(); }
         Thread t = thread;
         if (t != null) try { t.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (t != null && t.isAlive()) Diag.log("composition", "close-timeout", "mode", mode, "ms", since(), "status", status);
         if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
         Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "status", status);
     }
