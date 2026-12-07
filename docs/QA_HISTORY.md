@@ -168,6 +168,7 @@ JVM: 20/20 `tests/test_*.py` (new: `test_video_quality`, `test_export_plan`, `te
 | 9 (47883642116) | 2cc9f2b | 74 PASS / 1 FAIL | overlay before take 2 passes; forward catch-up flashed a take back to its keyframe → older frames than the shown picture are released without drawing |
 | 10 (47889871515) | 35309fb | 67 PASS / 2 FAIL | preview checks all pass; export "Decoder stalled" again with the overlay closed: the camera and its preroll encoder had reopened beside the export → export closes the camera too; it reopens afterwards |
 | 11 (47895541139) | 540ca92 | 71 PASS / 1 FAIL, 0 crash/ANR | every export passes, 3× faster (8 s 1080p: 23–25 s instead of 67–74 s); one 1.5 s movement window too short at 0.9–3 fps → 6 s window, as in the repeated-Preview check |
+| **12 (47899278481)** | 2388250 | **75 PASS / 0 FAIL**, 0 crash/ANR | clean run: overlay before take 2, combined Preview, paused seek 0 ms, 5/5 repeats, preview == export 7.9/255, all exports; 8 s 1080p export 17–20 s, 4 takes 24 s, Free 480p 30 s in 32 s, Premium 720p 35 s in 43 s |
 
 Measured on the emulator (runs 3–4):
 - Preview engine: GL compositor, 0 decoder errors; touch outside keeps it open; restart, pause, Mix over Preview;
