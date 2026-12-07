@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * Live preview built on the export pipeline: one TextureView, one GL context, one MediaCodec decoder per take
  * (MediaExtractor -> decoder surface -> the export shader via {@link SessionExport#drawClip}). The session clock
- * (the AudioTrack position while audio plays) decides which frame every take shows; late frames are dropped,
+ * (the AudioTrack position while audio plays) decides which frame every take shows; late frames update the texture only,
  * early frames are held, and a jump backwards or far ahead seeks the decoder. Replaces one MediaPlayer per take
  * plus SEEK_CLOSEST re-seeks (0.9.8), which failed on the owner's phone while export of the same files worked.
  */

@@ -131,8 +131,11 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
 - **Hardware decoders are limited:** close the camera before Preview, and don't open more players than
   necessary.
 - **Preview decoders:** after a seek the decoder needs several frames to reach a picture; measure jumps from the
-  seek target until then, or every frame seeks again (0.10 E2E). Never drop every late frame: a decoder slower
-  than real time must still show its latest picture.
+  seek target until then, or every frame seeks again (0.10 E2E). Never discard a decoded frame: late frames go onto
+  the texture so the picture is the last frame at or before the target. A frame after the target is held until the
+  clock reaches it, and an idle or paused clock never does, so a dropped late frame left a stale picture (0.10 E2E).
+- **Preview clock:** monotonic within one playback (`TransportTiming.Steady`). The AudioTrack can report a lower
+  position after the wall-clock stall fallback ran ahead; each backward step seeks every decoder.
 - **Emulator clipboard:** the host clipboard bridge refuses clips over ~48 KB; the Copy read-back is INFO there.
 - **Bluetooth headset microphones** run in 16 kHz voice-call mode, which is a protocol limit. Recommend
   the phone microphone for music.

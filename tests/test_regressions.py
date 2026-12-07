@@ -105,7 +105,9 @@ assert 'if (ms == IDLE) ms = lastHeld;' in stage10 and '% loopMs' not in stage10
 assert 'if (!changed && framesDrawn > 0)' in stage10, 'unchanged frames are not redrawn'
 assert 'long ref=seekedTo>=0?seekedTo:shownPts;' in export10, 'a pending seek is not repeated every frame'
 assert 'forwardOk=System.nanoTime()-seekNs>3000000000L' in export10, 'forward seeks are rate limited for slow decoders'
-assert 'System.nanoTime()-shownNs<150000000L' in export10, 'late frames are shown when nothing arrived for 150 ms'
+assert 'if(p<t-40000&&!eos){showLive(index,p);lateShown++;shown=true;continue;}' in export10, 'late frames go onto the texture and decoding continues (never dropped: 0.10 E2E run 6 paused seek 0.8 s behind)'
+assert "if(p<=t+20000||eos||!hasImage){showLive(index,p);return true;}" in export10, 'first picture of a clip is shown even after the target (idle overlay stayed empty)'
+assert 'dropped++' not in export10[export10.index('boolean advanceLive'):export10.index('boolean advanceLive')+3000], 'live preview must not discard decoded frames'
 assert 'final boolean hadOverlay=visualsOn();closeVisuals();' in main10, 'session export releases the preview decoders'
 print('PASS: compositor idle hold, no redundant redraw, seek loop and late-frame guards, export releases previews')
 assert 'Math.min(1, host.getChildCount())' in stage10, 'overlay on a stage without a camera view must not throw (0.10 engine harness crash)'
@@ -117,4 +119,5 @@ assert 'had|=overlayDeferred;overlayDeferred=false;' in main10, 'a deferred over
 assert '"close-timeout"' in stage10, 'a compositor that outlives close() is logged'
 print('PASS: overlay is deferred while an export runs')
 assert 'long ms=steadyClock.next(playbackBeganNs,raw);' in main10, 'preview clock must be monotonic within one playback (0.10 E2E run 5: take jumped back to 0)'
+assert 'void playAll(long fromMs){if(playbackWorking)return;playbackBeganNs=0;' in main10, 'a new playback must not run on the previous playback clock epoch'
 print('PASS: preview picture clock never steps back during playback')
