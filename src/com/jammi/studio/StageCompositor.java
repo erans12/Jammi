@@ -43,7 +43,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
     volatile boolean closed = false;
     volatile Failure onFailure;
     volatile String status = "starting";
-    volatile int framesDrawn = 0, seeks = 0, decoderErrors = 0;
+    volatile int framesDrawn = 0, seeks = 0, decoderErrors = 0, latchWaits = 0;
     /** Time spent per drawn frame (ns, summed): decoding, drawing, handing the frame to the view. */
     long decodeNs, drawNs, swapNs;
     volatile int idleFrames = 0;
@@ -119,7 +119,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         if (t != null) try { t.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (t != null && t.isAlive()) Diag.log("composition", "close-timeout", "mode", mode, "ms", since(), "status", status);
         if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
-        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "status", status);
+        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "latchWaits", latchWaits, "status", status);
     }
 
     private void run() {
@@ -168,6 +168,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 }
             }
             status = opened == clips.size() ? "playing" : "decoders " + opened + "/" + clips.size();
+            boolean[] slowReported = new boolean[live.length];
             long lastHeld = 0, lastDrawnMs = Long.MIN_VALUE;
             int lastW = -1, lastH = -1;
             int idleReports = 0;
@@ -192,6 +193,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                         long before = c.shownPts;
                         if (c.advanceLive(time * 1000, budget)) changed = true;
                         if (c.shownPts >= 0 && before >= 0 && c.shownPts < before) seeks++;
+                        if (!c.hasImage && !slowReported[i] && since() > 5000) { slowReported[i] = true; Diag.log("composition", "first-frame-slow", "name", t.name, "mode", mode, "ms", since(), "targetMs", time, "decodedPts", c.pts, "heldPts", c.heldPts, "seekedTo", c.seekedTo, "pendingPts", c.pendingPts, "latchWaits", c.latchWaits, "lateShown", c.lateShown, "inputEnd", c.inputEnd, "outputEnd", c.outputEnd); }
                         if (c.hasImage && !ready.get(i)) { ready.set(i, true); Diag.log("composition", "first-frame", "name", t.name, "mode", mode, "ms", since()); }
                         synchronized (positionMs) { positionMs[i] = c.shownPts < 0 ? -1 : c.shownPts / 1000; }
                     } catch (Exception e) {
@@ -239,7 +241,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 if (spent < 33) Thread.sleep(33 - spent);
             }
         } finally {
-            for (SessionExport.Clip c : live) if (c != null) c.close();
+            for (SessionExport.Clip c : live) if (c != null) { latchWaits += c.latchWaits; c.close(); }
             if (gl != null) gl.close();
             surface.release();
             for (int i = 0; i < ready.size(); i++) ready.set(i, false);

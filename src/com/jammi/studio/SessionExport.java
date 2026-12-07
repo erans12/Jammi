@@ -70,12 +70,17 @@ final class SessionExport {
    int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);id=ids[0];GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,id);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);texture=new SurfaceTexture(id);texture.setOnFrameAvailableListener(t->{synchronized(frameLock){available=true;frameLock.notifyAll();}},handler);surface=new Surface(texture);decoder=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));decoder.configure(format,surface,null,0);decoder.start();}
   void advance(long target,Progress progress)throws Exception{long deadline=System.nanoTime()+15000000000L;while(!outputEnd&&pts<target){if(progress.cancelled())throw new IOException("Export cancelled.");if(!inputEnd){int index=decoder.dequeueInputBuffer(0);if(index>=0){ByteBuffer input=decoder.getInputBuffer(index);int size=extractor.readSampleData(input,0);if(size<0){decoder.queueInputBuffer(index,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputEnd=true;}else{decoder.queueInputBuffer(index,0,size,extractor.getSampleTime(),extractor.getSampleFlags());extractor.advance();}}}int index=decoder.dequeueOutputBuffer(info,10000);if(index>=0){boolean image=info.size>0;pts=info.presentationTimeUs;outputEnd=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;decoder.releaseOutputBuffer(index,image);if(image){synchronized(frameLock){long until=System.currentTimeMillis()+5000;while(!available){long remain=until-System.currentTimeMillis();if(remain<=0)throw new IOException("Video frame timed out: "+take.name);frameLock.wait(remain);}available=false;}texture.updateTexImage();texture.getTransformMatrix(matrix);hasImage=true;}deadline=System.nanoTime()+15000000000L;}else if(System.nanoTime()>deadline)throw new IOException("Decoder stalled: "+take.name);}}
   // ---- live preview (StageCompositor): audio clock drives the target; frames before it go onto the texture without a screen draw, a future frame is held.
-  int held=-1;long heldPts=-1,shownPts=-1,seekedTo=-1,shownNs=0,seekNs=0;int lateShown=0,dropped=0;
+  int held=-1;long heldPts=-1,shownPts=-1,seekedTo=-1,shownNs=0,seekNs=0;int lateShown=0,dropped=0,latchWaits=0;long pendingPts=-1;
   void seekLive(long us){seekedTo=Math.max(0,us);seekNs=System.nanoTime();held=-1;heldPts=-1;extractor.seekTo(Math.max(0,us),MediaExtractor.SEEK_TO_PREVIOUS_SYNC);decoder.flush();inputEnd=false;outputEnd=false;}
   void feedLive(){while(!inputEnd){int index=decoder.dequeueInputBuffer(0);if(index<0)return;ByteBuffer input=decoder.getInputBuffer(index);int size=extractor.readSampleData(input,0);if(size<0){decoder.queueInputBuffer(index,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputEnd=true;}else{decoder.queueInputBuffer(index,0,size,extractor.getSampleTime(),extractor.getSampleFlags());extractor.advance();}}}
-  void showLive(int index,long p)throws Exception{synchronized(frameLock){available=false;}decoder.releaseOutputBuffer(index,true);synchronized(frameLock){long until=System.currentTimeMillis()+250;while(!available){long remain=until-System.currentTimeMillis();if(remain<=0)return;frameLock.wait(remain);}available=false;}texture.updateTexImage();texture.getTransformMatrix(matrix);hasImage=true;shownPts=p;seekedTo=-1;shownNs=System.nanoTime();}
+  /** Renders a decoded frame to the texture. At most one frame is in flight: if the frame-available signal is late
+   *  (busy device: camera + encoder + decoders), the frame stays pending and is latched on the next pass instead of
+   *  being lost; 0.10 E2E run 7: a 250 ms limit with the flag reset per frame left the idle overlay empty for 28 s. */
+  void showLive(int index,long p)throws Exception{synchronized(frameLock){available=false;}decoder.releaseOutputBuffer(index,true);pendingPts=p;latchLive(250);}
+  boolean latchLive(long waitMs)throws Exception{if(pendingPts<0)return false;synchronized(frameLock){long until=System.currentTimeMillis()+waitMs;while(!available){long remain=until-System.currentTimeMillis();if(remain<=0){latchWaits++;return false;}frameLock.wait(remain);}available=false;}texture.updateTexImage();texture.getTransformMatrix(matrix);hasImage=true;shownPts=pendingPts;pendingPts=-1;seekedTo=-1;shownNs=System.nanoTime();return true;}
   /** Brings the picture to {@code target} µs within about {@code budgetMs}; returns true when a new frame is on the texture. */
   boolean advanceLive(long target,long budgetMs)throws Exception{
+   if(pendingPts>=0)return latchLive(budgetMs);
    long t=Math.min(target,Math.max(0,duration-40000));
    // A seek takes several frames to reach its first picture (decode from the previous keyframe). Until then the
    // jump test is measured from the seek target, not from the stale picture, or every frame would seek again (0.10 E2E).
@@ -84,15 +89,15 @@ final class SessionExport {
    // decoding instead of jumping to the same keyframe over and over (0.10 E2E, 4 takes on a software decoder).
    boolean forwardOk=System.nanoTime()-seekNs>3000000000L;
    if(ref>=0&&(t<ref-100000||t>ref+2000000&&forwardOk)||ref<0&&held<0&&pts<0&&t>1000000&&forwardOk){seekLive(t);pts=-1;}
-   if(held>=0){if(heldPts<=t+20000){int h=held;held=-1;showLive(h,heldPts);return true;}return false;}
+   if(held>=0){if(heldPts<=t+20000){int h=held;held=-1;showLive(h,heldPts);return pendingPts<0;}return false;}
    long deadline=System.nanoTime()+budgetMs*1000000L;boolean shown=false;
    while(!outputEnd&&System.nanoTime()<deadline){feedLive();int index=decoder.dequeueOutputBuffer(info,2000);if(index<0)continue;boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;if(eos)outputEnd=true;if(info.size<=0){decoder.releaseOutputBuffer(index,false);continue;}long p=info.presentationTimeUs;pts=p;
     // Late frame: it goes onto the texture (not the screen) and decoding continues toward the target, so the picture
     // is always the last frame at or before it. 0.10 E2E run 6: a dropped late frame plus a held future frame left a
     // paused preview 0.8 s behind its target, because a held frame waits for a clock that does not move.
-    if(p<t-40000&&!eos){showLive(index,p);lateShown++;shown=true;continue;}
+    if(p<t-40000&&!eos){showLive(index,p);lateShown++;if(pendingPts>=0)return shown;shown=true;continue;}
     // The first picture of a clip is shown even when it lies after the target (idle overlay: nothing on screen yet).
-    if(p<=t+20000||eos||!hasImage){showLive(index,p);return true;}
+    if(p<=t+20000||eos||!hasImage){showLive(index,p);return pendingPts<0;}
     held=index;heldPts=p;return shown;}
    return shown;}
   void close(){if(decoder!=null){try{decoder.stop();}catch(Exception ignored){}decoder.release();}if(extractor!=null)extractor.release();if(surface!=null)surface.release();if(texture!=null)texture.release();if(id!=0)GLES20.glDeleteTextures(1,new int[]{id},0);}
