@@ -86,6 +86,7 @@ final class Workflow {
         log("E2E-06b-persisted", videos == 2 ? "PASS" : "FAIL", "project file on disk lists " + videos + " of 2 takes with their video file");
         preview("E2E-07");
         export("E2E-08", takes);
+        diagnostics("E2E-08d");
     }
 
     void recordTake(int n, long ms) throws Exception { recordTake(n, ms, false); }
@@ -247,6 +248,7 @@ final class Workflow {
         Thread.sleep(3000);
         preview("E2E-11");
         export("E2E-11", takes);
+        diagnostics("E2E-11d");
     }
 
     // ---------------------------------------------------------------- project from 0.9.6
@@ -297,5 +299,66 @@ final class Workflow {
             log("E2E-14b-mirror-export", ok ? "PASS" : "FAIL", "mirror on: slots keep their take (walls " + QaActivity.rgb(left) + " / " + QaActivity.rgb(right) + ") and each picture is flipped: the performer boxes that sat outside their slots now appear inside them (" + QaActivity.rgb(leftBody) + " / " + QaActivity.rgb(rightBody) + ", magenta 200/40/200 expected)");
         }
         ui(() -> { a.mirror = false; a.save(); });
+        diagnostics("E2E-14d");
+    }
+
+    // ---------------------------------------------------------------- diagnostics report (0.9.9)
+    /** Builds the report the Copy / Share / Save buttons use, reads it back through the share provider, and checks the buttons are on screen. */
+    void diagnostics(String id) throws Exception {
+        DiagReport.Snapshot snap = onUi(() -> DiagReport.project(a));
+        long t0 = SystemClock.elapsedRealtime();
+        String full = DiagReport.build(a, snap, false);
+        long fullMs = SystemClock.elapsedRealtime() - t0;
+        String clip = DiagReport.build(a, snap, true);
+        String[] sections = {"----- Device -----", "----- Session and takes -----", "----- Problems (", "----- Preview / playback timeline", "----- Camera -----", "----- Microphone and audio -----",
+            "----- Video codecs", "----- Recent app exits", "----- Android log of this app", "----- Jammi diagnostics log (", "===== end of report ====="};
+        List<String> missing = new ArrayList<>();
+        for (String x : sections) if (!full.contains(x)) missing.add(x);
+        int videos = 0, syncLines = 0;
+        for (MainActivity.Take t : snap.takes) if (!t.video.isEmpty()) videos++;
+        for (int i = full.indexOf("\n   sync: "); i >= 0; i = full.indexOf("\n   sync: ", i + 1)) syncLines++;
+        boolean events = full.contains("\"review-open\"") && full.contains("\"player-prepared\"") && full.contains("\"visuals-closed\"");
+        boolean device = full.contains(android.os.Build.MODEL) && full.contains("SDK " + android.os.Build.VERSION.SDK_INT);
+        boolean codecs = full.contains("DEC video/avc");
+        boolean ok = missing.isEmpty() && syncLines == videos && videos > 0 && events && device && codecs && clip.length() <= DiagReport.CLIPBOARD_CHARS && clip.startsWith("===== Jammi diagnostics report");
+        log(id + "-diagnostics-report", ok ? "PASS" : "FAIL", "full " + full.length() / 1024 + " KB in " + fullMs + " ms, clipboard " + clip.length() / 1024 + " KB; missing sections " + missing
+            + "; sync lines " + syncLines + " for " + videos + " takes with video; preview events " + events + " (first-frame event " + full.contains("\"first-frame\"") + "); device " + device + "; codecs " + codecs);
+        // Share path: the same provider and URI the Share button hands to other apps.
+        File dir = DiagnosticsProvider.dir(a);
+        dir.mkdirs();
+        File f = new File(dir, DiagText.reportName(System.currentTimeMillis()));
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(full.getBytes("UTF-8")); }
+        android.net.Uri u = DiagnosticsProvider.uri(a, f);
+        ByteArrayOutputStream read = new ByteArrayOutputStream();
+        try (InputStream in = a.getContentResolver().openInputStream(u)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) read.write(b, 0, n); }
+        String name = "?";
+        long size = -1;
+        try (android.database.Cursor c = a.getContentResolver().query(u, null, null, null, null)) { if (c != null && c.moveToFirst()) { name = c.getString(c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)); size = c.getLong(c.getColumnIndex(android.provider.OpenableColumns.SIZE)); } }
+        boolean refused = false;
+        try (InputStream in = a.getContentResolver().openInputStream(new android.net.Uri.Builder().scheme("content").authority(DiagnosticsProvider.authority(a)).appendPath(new File(a.projectFile).getName()).build())) { } catch (Exception e) { refused = true; }
+        boolean same = java.util.Arrays.equals(read.toByteArray(), full.getBytes("UTF-8"));
+        log(id + "-diagnostics-share", same && name.equals(f.getName()) && size == f.length() && refused ? "PASS" : "FAIL", "provider returned " + read.size() + " of " + f.length() + " bytes (identical " + same + "), name " + name + ", size " + size + "; project file refused " + refused);
+        f.delete();
+        // Buttons: visible at the top of the Export sheet without scrolling; Copy fills the clipboard.
+        ui(() -> a.exportSheet());
+        Thread.sleep(800);
+        String buttons = onUi(() -> { StringBuilder b = new StringBuilder(); if (a.sheet != null) visible(a.sheet.getWindow().getDecorView(), b); return b.toString(); });
+        ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
+        log(id + "-diagnostics-buttons", buttons.contains("Copy diagnostics:visible") && buttons.contains("Share diagnostics:visible") && buttons.contains("Save diagnostics") ? "PASS" : "FAIL", "export sheet: " + buttons);
+        ui(() -> a.copyDiagnostics());
+        boolean copied = waitFor(id + "-copy", 30000, () -> { if (a.diagWorking) return false; android.content.ClipboardManager cb = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE); android.content.ClipData c = cb.getPrimaryClip(); return c != null && c.getItemCount() > 0 && String.valueOf(c.getItemAt(0).getText()).startsWith("===== Jammi diagnostics report"); });
+        log(id + "-diagnostics-copy", copied ? "PASS" : "FAIL", "Copy diagnostics put the report on the clipboard: " + copied + "; message: " + message());
+    }
+
+    static void visible(android.view.View v, StringBuilder out) {
+        if (v instanceof android.widget.TextView) {
+            String t = String.valueOf(((android.widget.TextView) v).getText());
+            if (t.contains("diagnostics")) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                boolean whole = v.isShown() && v.getGlobalVisibleRect(r) && r.height() == v.getHeight();
+                out.append(t).append(whole ? ":visible" : ":needs scrolling").append("; ");
+            }
+        }
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) visible(((android.view.ViewGroup) v).getChildAt(i), out);
     }
 }

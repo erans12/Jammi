@@ -5,7 +5,7 @@ import java.io.FileOutputStream;
 
 /**
  * Structured diagnostics: one JSON object per line in files/diagnostics.log (rotated at 512 kB) and logcat
- * tag "JammiDiag". Areas: camera, encoder, take, mic, composition, export, project. Never throws.
+ * tag "JammiDiag". Areas: app, camera, encoder, capture, input, take, playback, composition, export, project, mix. Never throws.
  */
 final class Diag {
     private static File file;
@@ -15,6 +15,30 @@ final class Diag {
     }
 
     static File file() { return file; }
+
+    /** Logs an exception with a bounded stack trace (cause chain included). */
+    static void error(String area, String event, Throwable t, Object... keyValues) {
+        Object[] all = java.util.Arrays.copyOf(keyValues, keyValues.length + 2);
+        all[keyValues.length] = "stack";
+        all[keyValues.length + 1] = DiagText.stack(t, 14);
+        log(area, event, all);
+    }
+
+    /** Records uncaught exceptions (any thread) before the platform handler ends the process. */
+    static void installCrashHandler() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        if (previous instanceof Recorder) return;
+        Thread.setDefaultUncaughtExceptionHandler(new Recorder(previous));
+    }
+
+    private static final class Recorder implements Thread.UncaughtExceptionHandler {
+        final Thread.UncaughtExceptionHandler previous;
+        Recorder(Thread.UncaughtExceptionHandler previous) { this.previous = previous; }
+        public void uncaughtException(Thread thread, Throwable t) {
+            error("app", "crash", t, "thread", thread.getName());
+            if (previous != null) previous.uncaughtException(thread, t);
+        }
+    }
 
     static void log(String area, String event, Object... keyValues) {
         try {
