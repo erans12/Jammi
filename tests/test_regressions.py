@@ -127,3 +127,8 @@ assert 'if(pendingPts>=0)return latchLive(budgetMs);' in export10, 'a pending fr
 assert 'if(remain<=0){latchWaits++;return false;}' in export10, 'a late frame-available signal leaves the frame pending (not lost)'
 assert '"first-frame-slow"' in stage10 and '"latchWaits", latchWaits' in stage10, 'slow first frames and latch waits are logged'
 print('PASS: live preview keeps a late-signalled frame pending instead of losing it')
+# 0.10 E2E run 8: first-frame-slow showed decodedPts=-1 - the idle overlay seeked right after start(); flushing before
+# the first output loses the codec-specific data, so the decoder never produced a frame.
+assert 'if(fed){decoder.flush();if(!outputSeen)queueCsd();}' in export10, 'no flush before feeding; csd resubmitted after an early flush'
+assert 'BUFFER_FLAG_CODEC_CONFIG' in export10[export10.index('void queueCsd'):export10.index('void queueCsd')+600], 'csd queued as codec config'
+print('PASS: an early preview seek keeps the decoder able to decode')
