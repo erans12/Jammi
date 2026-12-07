@@ -10,7 +10,7 @@ backlog**.
 |---|---|
 | Repository | https://github.com/erans12/jammi (private), branch `main` |
 | Last tested code | commit `c454b0d`: tag `v0.9.8-build12` and branch `checkpoint/stable-0.9.8` (rollback checkpoint) |
-| Version | 0.9.8, versionCode 23, released as GitHub Release `v0.9.8-build12` (APK attached) |
+| Version | 0.9.8, versionCode 23, released as GitHub Release `v0.9.8-build12` (APK attached). Later: 0.9.9 (24) and 0.10.0 (25) built from branch `claude/nifty-pasteur-jk3moj`, see `docs/BUILD_AND_RELEASE.md` |
 | Handover commit | `ebc51f0`, branch `checkpoint/handover-2026-12-07` (adds only CLAUDE.md, HANDOVER.md, docs/, README pointer; no app code changed) |
 | Signing | release key of 0.9.5, cert SHA-256 `C2C351FC…1877`; stored only as GitHub secrets `JAMMI_KEYSTORE_B64`, `JAMMI_KS_PASS` |
 | Test device | Xiaomi Redmi Note 15 Pro+ (owner); the owner installs APKs from GitHub Releases |
@@ -84,6 +84,11 @@ Per-version detail is in `RELEASE_0.9.5.md` … `RELEASE_0.9.8.md`, `README.md` 
 Ask the owner about these.
 
 ## 5. Known issues (priority order for the next work)
+
+> **Update 0.10.0 (2026-12-07):** the Preview, video-quality, export-plan and USB-microphone items below were
+> worked on in 0.10.0 (branch `claude/nifty-pasteur-jk3moj`, not merged). Read `RELEASE_0.10.0.md` and the 0.10.0
+> table in `docs/ROADMAP.md` first; the text below is the 0.9.9 analysis that led to it. The next step is the
+> owner's diagnostics from the phone with 0.10.0 (measured export Mbit/s, encoder mode, preview fps/timings).
 
 ### P0: Preview ("Watch all takes") fails on the Redmi
 

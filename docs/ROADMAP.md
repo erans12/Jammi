@@ -9,6 +9,21 @@ owner, and "verified on the phone" only when the owner has verified it.
 The ultimate goal is music videos that musicians are proud to publish: exceptional sound, professional video
 quality and an effortless creative experience.
 
+## 0.10.0 status (2026-12-07, branch `claude/nifty-pasteur-jk3moj`, not merged)
+
+Details and the verified / not-verified lists are in `RELEASE_0.10.0.md`.
+
+| Item | Status |
+|---|---|
+| Preview: one GL compositor on the export decode path, audio clock, transport (restart, pause, seek, Mix), outside touch ignored | Done; emulator verified (preview == export 7.9/255, 5/5 repeated rounds, 0 decoder errors). **Phone pending** |
+| Video: CBR/VBR + High profile + BT.709 tags + fixed 30 fps range, measured bitrate/fps/dropped frames in diagnostics | Done; tags, fps and 0 dropped frames emulator verified. **Real bitrate only measurable on the phone** |
+| Export presets 480p/720p/1080p/4K, Free/Premium/Dev test tiers, watermark | Done, no billing and no prices. Emulator verified |
+| USB / wired microphone with BT or wired headphones, never a silent fallback, detach keeps the take | Done; JVM verified with stub devices. **Phone pending** |
+| Smart Mix per-track Solo and Reset to automatic | Done (Mute, Volume, Pan, Reverb, Smart Mix on/off existed) |
+| Smart Mix adaptive NR / corrective EQ | Not started: needs listening tests on the owner's takes |
+| Stereo USB capture, foreground service, 4K capture | Not started; stereo changes the take format and needs approval |
+| UI: design system, screen map, splash | Restyle + splash done; screen restructuring per `docs/DESIGN.md` not started |
+
 ## v0.9.9: P0 Preview & playback, P0 diagnostics
 
 ### Diagnostics. Status: done in 0.9.9 (emulator/JVM verified, phone pending)
