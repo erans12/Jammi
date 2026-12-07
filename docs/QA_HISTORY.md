@@ -149,3 +149,29 @@ See HANDOVER.md for the next steps.
 - Owner's screen recording (13:55): Preview starts on the Redmi (both pictures moving, mix audible) and then closes
   after 0.7–2.5 s. The Record-page overlay then reports `MediaPlayer` errors for Take 6. The cause is not proven
   yet; the 0.9.9 report logs it. See `RELEASE_0.9.9.md`.
+
+## 0.10.0 stage (2026-12-07, branch `claude/nifty-pasteur-jk3moj`)
+
+JVM: 20/20 `tests/test_*.py` (new: `test_video_quality`, `test_export_plan`, `test_external_input`), numeric gate
+25/25. Emulator runs (API 34, `qa-android.yml` dispatched on the branch), each fixing what the previous one found:
+
+| Run | Commit | Result | Found → fixed |
+|---|---|---|---|
+| 1 (47825817747) | d58843c | many FAIL | preview decoders re-seeked every frame (seek target not remembered) and dropped every late frame → `seekedTo`, show a late frame after 150 ms |
+| 2 (47831750222) | 813d6b5 | 58 PASS / 19 FAIL | idle overlay kept decoding and stalled export decoders → idle hold, skip unchanged frames, export closes/restores the overlay; 4-take keyframe re-seek loop → 3 s forward-seek limit; ANR count polluted by the QA app |
+| 3 (47839260803) | 67c1372 | 70 PASS / 6 FAIL, 0 crash/ANR | engine harness overlay on an empty stage threw (`addView` index 1 of 0) → `Math.min(1, childCount)` |
+| 4 (47847328116) | d0fe263 | 62 PASS / 7 FAIL, 0 crash/ANR | e2e1/e2e2 export "Decoder stalled: Take 2": the camera reopened after Preview and built the overlay while the export ran → overlay deferred until the export ends (regression guard in `test_regressions.py`) |
+
+Measured on the emulator (runs 3–4):
+- Preview engine: GL compositor, 0 decoder errors; touch outside keeps it open; restart, pause, Mix over Preview;
+  paused seek 58 ms (run 3, e2e2); 5/5 repeated open → play → close rounds.
+- Preview == export at 2.0 s: mean difference 7.9 of 255 over 1222 points (worst 15).
+- Exports: every take in its slot (6/6, 4-take 4/4), BT.709 / limited / SDR tags, 30.00 fps, 0 dropped frames.
+  Bitrate is INFO: the emulator encoder `c2.android.avc.encoder` offers neither CBR nor VBR (≈1–1.5 Mbit/s on the
+  static synthetic scene).
+- Free plan: 480×854, 30.0 s video / 29.99 s audio of a 32 s session, watermark share 0.068. Premium 720p:
+  720×1280, full length, no watermark.
+- Export speed (software codecs): 8 s, 2 takes, 1080p blend in 73.5 s (0.11× real time). Not representative of
+  the phone.
+- Preview draws 1–8 fps here (software GL, decode 46–450 ms per frame), so playback A/V sync is INFO only.
+- Monkey + lifecycle: 0 crashes, 0 ANRs.

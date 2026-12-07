@@ -56,7 +56,7 @@ Built on branch `claude/nifty-pasteur-jk3moj`; **not merged into `main`** (the o
 - USB microphones and USB + Bluetooth headphones on HyperOS (no USB audio on the emulator). Latency calibration
   per microphone/headphone pair must be run once per pair.
 - The splash and the new look on the phone's screen.
-- Export time on the phone (emulator: 8 s session at 1080p took about 56 s in software; not representative).
+- Export time on the phone (emulator: an 8 s two-take session at 1080p took 56–74 s with software codecs; not representative).
 
 ## Not done in this release (and why)
 
