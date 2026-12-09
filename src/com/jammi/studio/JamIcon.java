@@ -28,6 +28,7 @@ final class JamIcon extends Button {
  case "sound":case "mute":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);if(icon.equals("mute")){line(c,16,9,22,15);line(c,22,9,16,15);}else c.drawArc(10,5,22,19,-65,130,false,p);break;
  case "settings":c.drawCircle(12,12,6,p);c.drawCircle(12,12,2,p);for(int i=0;i<8;i++){double a=i*Math.PI/4;line(c,12+(float)Math.cos(a)*8,12+(float)Math.sin(a)*8,12+(float)Math.cos(a)*10,12+(float)Math.sin(a)*10);}break;
  case "history":c.drawArc(3,3,21,21,-130,310,false,p);path(c,2,3,2,9,8,9);path(c,12,7,12,12,16,14);break;
+ case "minus":line(c,5,12,19,12);break;
  case "close":line(c,6,6,18,18);line(c,18,6,6,18);break;
  case "wave":for(int i=0;i<7;i++){float h=new float[]{4,9,6,18,12,7,3}[i];line(c,3+i*3,12-h/2,3+i*3,12+h/2);}break;
  }
