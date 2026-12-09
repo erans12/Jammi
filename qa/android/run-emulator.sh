@@ -43,6 +43,11 @@ run_mode() { # mode timeout-seconds
 run_mode e2e1 420
 run_mode e2e2 480
 run_mode legacy 1500
+# 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts
+run_mode design 300
+adb shell wm density 480; sleep 3; run_mode design360 300
+adb shell wm density 443; adb shell settings put system font_scale 1.3; sleep 3; run_mode design390 300
+adb shell wm density reset; adb shell settings put system font_scale 1.0; sleep 2
 adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/null 2>&1
 
 # ---- Part 2: real app stability ----
@@ -66,3 +71,31 @@ echo "QA|APP-03-crashes|$([ "$CR$ANR" = "00" ] && echo PASS || echo FAIL)|fatal 
 grep -A12 "FATAL EXCEPTION" $OUT/app-log.txt | head -40
 adb shell dumpsys meminfo com.jammi.studio 2>/dev/null | grep -E "TOTAL PSS|Java Heap|Native Heap|Graphics" | head -5 | sed 's/^/QA|APP-04-mem|INFO|/'
 adb shell dumpsys gfxinfo com.jammi.studio 2>/dev/null | grep -E "Total frames|Janky" | sed 's/^/QA|APP-05-jank|INFO|/'
+
+# ---- Part 3: install over with the release-signed APKs (same key as the owner's phone), data must survive ----
+# upgrade/1.apk = the owner's current release, 2.apk = this build, 3.apk = the rollback build (qa/android/upgrade-tags.txt)
+U=upgrade; D=/data/data/com.jammi.studio/files
+if [ -f $U/1.apk ] && [ -f $U/2.apk ]; then
+  adb root >/dev/null 2>&1; sleep 4
+  adb uninstall com.jammi.studio >/dev/null 2>&1
+  adb install $U/1.apk >/dev/null && echo "QA|UPG-00-install-old|PASS|$(adb shell dumpsys package com.jammi.studio | grep -m1 versionName | tr -d '\r ')" || echo "QA|UPG-00-install-old|FAIL|could not install $U/1.apk"
+  adb shell am start -n com.jammi.studio/.MainActivity >/dev/null; sleep 6; adb shell am force-stop com.jammi.studio; sleep 1
+  APPUID=$(adb shell stat -c %u $D 2>/dev/null | tr -d '\r')
+  adb shell "echo '{\"name\":\"Upgrade check\",\"takes\":[],\"preset\":\"Room\",\"sharedStage\":true,\"sceneSlots\":3,\"sceneCuts\":[0,0.33,0.66,1]}' > $D/session-upgrade.json; head -c 1048576 /dev/urandom > $D/take-upgrade.pcm; chown $APPUID:$APPUID $D/session-upgrade.json $D/take-upgrade.pcm; restorecon $D/session-upgrade.json $D/take-upgrade.pcm" >/dev/null 2>&1
+  FIRST=$(adb shell dumpsys package com.jammi.studio | grep -m1 firstInstallTime | tr -d '\r ')
+  PCM=$(adb shell md5sum $D/take-upgrade.pcm | cut -d' ' -f1 | tr -d '\r')
+  n=0
+  for apk in $U/2.apk $U/3.apk; do
+    [ -f $apk ] || continue; n=$((n+1))
+    R=$(adb install -r $apk 2>&1 | tail -1 | tr -d '\r')
+    VC=$(adb shell dumpsys package com.jammi.studio | grep -m1 -o "versionCode=[0-9]*" | tr -d '\r'); VN=$(adb shell dumpsys package com.jammi.studio | grep -m1 -o "versionName=[^ ]*" | tr -d '\r')
+    NOW=$(adb shell dumpsys package com.jammi.studio | grep -m1 firstInstallTime | tr -d '\r ')
+    adb shell am start -n com.jammi.studio/.MainActivity >/dev/null; sleep 7; adb exec-out screencap -p > $OUT/upgrade-$n.png
+    ALIVE=$(adb shell pidof com.jammi.studio | tr -d '\r')
+    P2=$(adb shell md5sum $D/take-upgrade.pcm | cut -d' ' -f1 | tr -d '\r'); J=$(adb shell cat $D/session-upgrade.json 2>/dev/null | tr -d '\r')
+    ok=FAIL; [ "$R" = "Success" ] && [ "$NOW" = "$FIRST" ] && [ "$P2" = "$PCM" ] && echo "$J" | grep -q '"Upgrade check"' && [ -n "$ALIVE" ] && ok=PASS
+    echo "QA|UPG-0$n-install-over|$ok|$R; $VC $VN; $NOW (was $FIRST, unchanged=$([ "$NOW" = "$FIRST" ] && echo yes || echo no)); recording md5 kept=$([ "$P2" = "$PCM" ] && echo yes || echo no); project file present=$(echo "$J" | grep -q '"Upgrade check"' && echo yes || echo no); app alive=${ALIVE:-no}"
+    adb shell am force-stop com.jammi.studio
+  done
+  R=$(adb install -r $U/2.apk 2>&1 | tail -1 | tr -d '\r'); echo "QA|UPG-09-downgrade-refused|INFO|installing the lower versionCode over the rollback: $R (Android refuses a downgrade without uninstalling, which would delete the data; so a rollback ships with a higher versionCode)"
+else echo "QA|UPG-00-install-old|INFO|release APKs not provided (qa/android/upgrade-tags.txt), install-over check skipped"; fi

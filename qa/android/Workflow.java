@@ -61,12 +61,97 @@ final class Workflow {
             if (mode.equals("e2e1")) phase1();
             else if (mode.equals("e2e2")) phase2();
             else if (mode.equals("legacy")) legacy();
+            else if (mode.startsWith("design")) design();
         } catch (Throwable t) {
             StringWriter w = new StringWriter();
             t.printStackTrace(new PrintWriter(w));
             log("E2E-ERROR-" + mode, "FAIL", w.toString().replace('\n', ' '));
         }
         log("E2E-DONE-" + mode, "INFO", "finished");
+    }
+
+    // ---------------------------------------------------------------- 0.11 minimal UI: screenshots, unchanged values, 48 dp targets, labels
+    String values() throws Exception {
+        return onUi(() -> { StringBuilder b = new StringBuilder("smart=" + a.smartMix + " preset=" + a.preset + " fx=" + a.effectMix + " bpm=" + a.bpm + " meter=" + a.beatsPerBar + " metro=" + a.metroOn + " countIn=" + a.countIn + " click=" + a.clickVolume + " backing=" + a.backingLevel + " phones=" + a.headphoneLevel + " shared=" + a.sharedStage + " slots=" + a.sceneSlots + " mirror=" + a.mirror + " cuts=" + java.util.Arrays.toString(a.sceneCuts));
+            for (MainActivity.Take t : a.takes) b.append(" | ").append(t.name).append(" g=").append(t.gain).append(" p=").append(t.pan).append(" r=").append(t.reverb).append(" m=").append(t.mute).append(" s=").append(t.solo).append(" o=").append(t.offset).append(" a=").append(t.archived);
+            return b.toString(); });
+    }
+    final StringBuilder small = new StringBuilder(), unlabelled = new StringBuilder();
+    void audit(String where, android.view.View v) {
+        if (v == null || !v.isShown()) return;
+        float d = v.getResources().getDisplayMetrics().density;
+        if (v.isClickable() && v.isEnabled() && !(v instanceof android.widget.SeekBar)) {
+            String name = v.getContentDescription() != null ? v.getContentDescription().toString() : v instanceof android.widget.TextView ? ((android.widget.TextView) v).getText().toString() : "";
+            if (v.getWidth() < Math.round(47.5f * d) || v.getHeight() < Math.round(47.5f * d)) small.append(where).append(":").append(name.isEmpty() ? v.getClass().getSimpleName() : name).append(" ").append(Math.round(v.getWidth() / d)).append("x").append(Math.round(v.getHeight() / d)).append("dp; ");
+            if (name.trim().isEmpty()) unlabelled.append(where).append(":").append(v.getClass().getSimpleName()).append("; ");
+        }
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) audit(where, ((android.view.ViewGroup) v).getChildAt(i));
+    }
+    void shot(String name, boolean sheet) throws Exception {
+        Thread.sleep(900);
+        ui(() -> audit(name, sheet && a.sheet != null ? a.sheet.getWindow().getDecorView() : a.getWindow().getDecorView()));
+        log("SHOT", "READY", name);
+        Thread.sleep(3500);
+    }
+    void sheet(String name, Runnable open) throws Exception { ui(open); shot(name, true); ui(() -> { if (a.sheet != null) a.sheet.dismiss(); }); Thread.sleep(400); }
+
+    void design() throws Exception {
+        android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+        log("D-00-display", "INFO", Math.round(m.widthPixels / m.density) + " dp wide, density " + m.density + ", font scale " + a.getResources().getConfiguration().fontScale);
+        // the session with the most takes (the legacy run leaves a 4-take project)
+        File[] files = a.getFilesDir().listFiles((dir, n) -> n.equals("session.json") || (n.startsWith("session-") && n.endsWith(".json")));
+        String best = null; int most = -1;
+        if (files != null) for (File f : files) try { int n = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")).getJSONArray("takes").length(); if (n > most) { most = n; best = f.getName(); } } catch (Exception ignored) {}
+        ui(() -> a.go("Projects"));
+        shot("home", false);
+        if (best == null) { log("D-01-project", "FAIL", "no project found to open"); return; }
+        final String file = best;
+        ui(() -> a.openProject(file));
+        waitFor("design-camera", 25000, () -> a.cameraReady);
+        Thread.sleep(1500);
+        log("D-01-project", onUi(() -> a.takes.size()) >= 3 ? "PASS" : "INFO", "opened " + file + " with " + onUi(() -> a.takes.size()) + " takes");
+        shot("stage", false);
+        final android.content.SharedPreferences prefs = a.getPreferences(0);
+        final java.util.Map<String, ?> before = new java.util.HashMap<>(prefs.getAll());
+        String v0 = values();
+        prefs.edit().putBoolean("mixCustom", false).commit();
+        sheet("mix-auto", () -> a.mixSheet());
+        prefs.edit().putBoolean("mixCustom", true).commit();
+        sheet("mix-custom", () -> a.mixSheet());
+        prefs.edit().putBoolean("tempoCustom", false).commit();
+        sheet("tempo", () -> a.metronomeSheet());
+        prefs.edit().putBoolean("tempoCustom", true).commit();
+        sheet("tempo-custom", () -> a.metronomeSheet());
+        prefs.edit().putBoolean("sceneCustom", false).commit();
+        sheet("scene", () -> a.sceneSheet());
+        prefs.edit().putBoolean("sceneCustom", true).commit();
+        sheet("scene-custom", () -> a.sceneSheet());
+        sheet("sync", () -> a.syncSheet());
+        sheet("microphone", () -> a.microphoneSheet());
+        sheet("take", () -> { for (MainActivity.Take t : a.takes) if (!t.archived) { a.takeSheet(t); break; } });
+        sheet("take-saved", () -> { for (MainActivity.Take t : a.takes) if (!t.archived) { a.takeFinished(t); break; } });
+        prefs.edit().putBoolean("exportCustom", true).commit();
+        sheet("export", () -> a.exportSheet());
+        // the disclosure toggles themselves, clicked like a finger would
+        ui(() -> a.mixSheet());
+        Thread.sleep(700);
+        ui(() -> { android.view.View t = a.sheet.getWindow().getDecorView().findViewWithTag("mix-mode-auto"); if (t != null) t.performClick(); });
+        Thread.sleep(700);
+        ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
+        String v1 = values();
+        log("D-02-sheets-change-nothing", v0.equals(v1) ? "PASS" : "FAIL", v0.equals(v1) ? "mix, tempo, scene and take values identical after opening every sheet and both Auto/Custom states: " + v0 : "before: " + v0 + " after: " + v1);
+        // restore the owner's disclosure preferences exactly
+        android.content.SharedPreferences.Editor e = prefs.edit();
+        for (String k : new String[]{"mixCustom", "tempoCustom", "sceneCustom", "exportCustom", "takeCustom"}) { Object o = before.get(k); if (o instanceof Boolean) e.putBoolean(k, (Boolean) o); else e.remove(k); }
+        e.commit();
+        ui(() -> a.reviewSession());
+        Thread.sleep(2500);
+        log("SHOT", "READY", "preview");
+        Thread.sleep(3500);
+        ui(() -> { if (a.reviewDialog != null) a.reviewDialog.dismiss(); a.stopAll(); });
+        Thread.sleep(800);
+        log("D-03-touch-targets", small.length() == 0 ? "PASS" : "FAIL", small.length() == 0 ? "every visible enabled control is at least 48 x 48 dp (sliders excluded)" : "smaller than 48 dp: " + small);
+        log("D-04-labels", unlabelled.length() == 0 ? "PASS" : "FAIL", unlabelled.length() == 0 ? "every visible control has text or a content description" : "no label: " + unlabelled);
     }
 
     // ---------------------------------------------------------------- phase 1

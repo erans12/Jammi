@@ -23,6 +23,12 @@ jobs:
           echo "ECJ_JAR=$RUNNER_TEMP/ecj.jar" >> "$GITHUB_ENV"
       - name: Build QA harness and unmodified app (debug key)
         run: qa/android/build-qa.sh
+      - name: Release APKs for the install-over check (signed with the release key)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mkdir -p upgrade; n=0
+          if [ -f qa/android/upgrade-tags.txt ]; then for tag in $(cat qa/android/upgrade-tags.txt); do n=$((n+1)); gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*.apk' -O "upgrade/$n.apk" || echo "release $tag not found"; done; fi
+          ls -l upgrade
       - name: Prepare AVD home
         run: mkdir -p "$HOME/.android/avd"
       - name: Enable KVM

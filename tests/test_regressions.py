@@ -188,7 +188,7 @@ print('PASS: metronome audition with live tempo')
 vc=(root/'src/com/jammi/studio/VideoCapture.java').read_text()
 assert 'if(!converged()){Diag.log("camera","look-not-stored"' in vc, 'a look is stored only after AE and AWB settled'
 assert 'while(!converged()&&System.nanoTime()<settle)' in vc and 'Diag.log("camera","look","settled",converged(),"storedLook",stored,"sensor",sensorState());' in vc, 'take start waits briefly for AE/AWB and logs exposure, ISO, AE/AWB state, compensation, gains'
-assert 'request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev);' in vc and 'cameraLookRows(box);' in main10, 'brightness is real AE compensation, with reset and re-measure'
+assert 'request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev);' in vc and main10[main10.index(' void sceneSheet(){'):].split('\n',1)[0].count('cameraLookRows(')==1, 'brightness is real AE compensation, with reset and re-measure'
 print('PASS: camera look stored only after AE/AWB convergence; sensor values logged; brightness control')
 assert 'setAudioSource(captureSource(route.communication,raw))' in main10 and 'exportTier()==ExportPlan.Tier.DEVELOPER?getPreferences(0).getString("devAudioSource","auto"):"auto"' in main10, 'only Developer test mode can force an audio source; normal builds keep UNPROCESSED/VOICE_RECOGNITION'
 print('PASS: developer audio source A/B for the take ceiling')

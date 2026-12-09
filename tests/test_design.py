@@ -1,0 +1,35 @@
+# 0.11 minimal UI (Jammi_Claude_handoff.md): static guards for the redesign rules that must hold in code.
+# Runtime checks (sheets change no values, 48 dp targets, labels, screenshots at 360/390 dp and large fonts) are in
+# qa/android/Workflow.java mode "design".
+import re,sys
+from pathlib import Path
+root=Path(__file__).resolve().parents[1];main=(root/'src/com/jammi/studio/MainActivity.java').read_text()
+def body(sig):
+    i=main.index(sig);m=re.compile(r'\n [^ ]').search(main,i+1);return main[i:m.start() if m else len(main)]
+fails=[]
+def check(c,m):
+    if not c:fails.append(m)
+# palette from the handoff
+for v in ['BG=0xfff8f8f7','INK=0xff171719','MUTED=0xff686870','LINE=0xffe4e4e7','TALLY=0xfff04444']:check(v in main,'palette value missing: '+v)
+check('Theme.Material.Light' in (root/'res/values/styles.xml').read_text(),'light base theme')
+# every icon control is labelled for TalkBack
+for m in re.finditer(r'icon\("([a-z]+)","([^"]*)"',main):check(m.group(2).strip()!='','icon '+m.group(1)+' has no accessibility label')
+# Custom is a disclosure only: it never writes a mix, tempo, scene or capture value
+d=body(' View disclosure(')
+for w in ['smartMix=','preset=','effectMix=','bpm=','beatsPerBar=','gain=','pan=','reverb=','sceneSlots=','sceneCuts=','save()']:check(w not in d,'disclosure writes '+w)
+mix=body(' void mixSheet(){')
+mode=mix[mix.index('for(String m:new String[]{"Auto Mix","Custom Mix"})'):mix.index('box.addView(mode);')]
+check('smartMix' not in mode and 'applySmartMix' not in mode,'Auto/Custom Mix toggle must not change Smart Mix')
+check('{"Natural","Room"}' in mix,'"Natural" maps to the existing Room preset id')
+check(mix.count('smartMix=')==1 and 'smart.setOnCheckedChangeListener((b,on)->{smartMix=on;applySmartMix();' in mix,'Smart Mix changes only on its own switch')
+check('Math.abs(t.pan)<.01?"Pan · Centre"' in main,'near-zero pan stays the automatic position')
+# nothing removed: every former control is still reachable
+for label in ['"Tap tempo"','"▶  Play click"','"One-bar count-in"','"Countdown"','"Previous takes"','"Headphones overall"','"Shared scene"','"Apply scene"','"Mirror · on (like a mirror)"','cameraLookRows(','"Full mix · WAV"','"All takes together · MP4"','"Watch all takes"','"Developer · original take audio · ZIP"','"Save diagnostics · TXT"','"Copy diagnostics"','"Share diagnostics"','"✓  Keep · next layer"','"↻  Retake"','"▶  Listen together"','"Versions"','"Rename"','"Timing"','"Delete take"','"Reset to automatic"','"S · Solo"','"Pan · Reverb"','"Last export · open"','tierRows(more);','"Name this layer"']:
+    check(label in main,'control missing after redesign: '+label)
+for tag in ['"review-close"','"review-mix"','"review-restart"','"review-toggle"']:check(tag in main,'QA review tag missing: '+tag)
+# diagnostics stay at the top of the Export sheet
+e=body(' void exportSheet(){')
+check(e.index('diagnosticsRow(box)')<e.index('"All takes together · MP4"'),'diagnostics row first in Export')
+if fails:
+    print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
+print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
