@@ -2,12 +2,12 @@ package com.jammi.studio;
 import android.content.Context;import android.graphics.*;import android.widget.Button;
 /** Small, consistent vector controls: no emoji or font-dependent symbols. */
 final class JamIcon extends Button {
- String icon;final Paint p=new Paint(3);int ink;String caption="";
+ String icon;final Paint p=new Paint(3);int ink;String caption="";boolean ring;/* ring: the record control (grey ring, red disc; a red square while recording) */
  JamIcon(Context c,String icon,String label,int ink){super(c);this.icon=icon;this.ink=ink;setText("");setContentDescription(label);setTooltipText(label);setMinWidth(0);setMinimumWidth(0);setPadding(0,0,0,0);}
  void glyph(String value){icon=value;invalidate();}
  void line(Canvas c,float a,float b,float x,float y){c.drawLine(a,b,x,y,p);}
  void path(Canvas c,float... xy){Path q=new Path();q.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)q.lineTo(xy[i],xy[i+1]);c.drawPath(q,p);}
- @Override protected void onDraw(Canvas c){super.onDraw(c);float d=getResources().getDisplayMetrics().density;float size=icon.equals("record")?36:25;float s=size*d/24;c.save();c.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2-(caption.isEmpty()?0:7*d));c.scale(s,s);p.setColor(ink);p.setAlpha(isEnabled()?255:85);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+ @Override protected void onDraw(Canvas c){super.onDraw(c);float d=getResources().getDisplayMetrics().density;if(ring&&(icon.equals("record")||icon.equals("stop"))){float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())/2f-2*d;p.setAlpha(255);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2*d);p.setColor(0xffd6d6d9);c.drawCircle(cx,cy,r,p);p.setStyle(Paint.Style.FILL);p.setColor(ink);p.setAlpha(isEnabled()?255:85);if(icon.equals("record"))c.drawCircle(cx,cy,r-6*d,p);else{float h=r*.42f;c.drawRoundRect(cx-h,cy-h,cx+h,cy+h,5*d,5*d,p);}return;}float size=icon.equals("record")?36:25;float s=size*d/24;c.save();c.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2-(caption.isEmpty()?0:7*d));c.scale(s,s);p.setColor(ink);p.setAlpha(isEnabled()?255:85);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
  switch(icon){
  case "play":p.setStyle(Paint.Style.FILL);path(c,8,4,21,12,8,20,8,4);break;
  case "stop":p.setStyle(Paint.Style.FILL);c.drawRoundRect(5,5,19,19,3,3,p);break;
@@ -28,7 +28,8 @@ final class JamIcon extends Button {
  case "sound":case "mute":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);if(icon.equals("mute")){line(c,16,9,22,15);line(c,22,9,16,15);}else c.drawArc(10,5,22,19,-65,130,false,p);break;
  case "settings":c.drawCircle(12,12,6,p);c.drawCircle(12,12,2,p);for(int i=0;i<8;i++){double a=i*Math.PI/4;line(c,12+(float)Math.cos(a)*8,12+(float)Math.sin(a)*8,12+(float)Math.cos(a)*10,12+(float)Math.sin(a)*10);}break;
  case "history":c.drawArc(3,3,21,21,-130,310,false,p);path(c,2,3,2,9,8,9);path(c,12,7,12,12,16,14);break;
+ case "close":line(c,6,6,18,18);line(c,18,6,6,18);break;
  case "wave":for(int i=0;i<7;i++){float h=new float[]{4,9,6,18,12,7,3}[i];line(c,3+i*3,12-h/2,3+i*3,12+h/2);}break;
  }
- c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);p.setTextSize(10*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
+ c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
 }
