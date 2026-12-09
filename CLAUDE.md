@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (currently 25 / 0.10.0), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (currently 26 / 0.10.1), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
@@ -140,5 +140,13 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
 - **Preview clock:** monotonic within one playback (`TransportTiming.Steady`). The AudioTrack can report a lower
   position after the wall-clock stall fallback ran ahead; each backward step seeks every decoder.
 - **Emulator clipboard:** the host clipboard bridge refuses clips over ~48 KB; the Copy read-back is INFO there.
+- **Headphone monitoring is gain-staged like the export** (0.10.1): the export lowers the summed mix to −14 LUFS before its
+  limiter; monitoring once fed the raw sum of 3+ takes straight into its limiter (THD+N −12…−23 dB, heard as distortion while
+  overdubbing although the export sounded clean). `MonitorMix.backingTrim` + `tests/test_monitor_mix.py` guard this.
+- **Clipping below full scale:** a device path can flatten the waveform at a fixed ceiling (all 0.10.0 phone takes peaked at
+  exactly 17381 = −5.5 dBFS). Count flat tops (`AudioStats`), not only samples ≥ 32700.
+- **Stop order:** `stopAll()` flushes the AudioTrack before the capture thread logs its summary; measure monitoring health
+  during the take, never from after-stop values.
+- **Camera look:** store exposure/ISO/WB only after AE and AWB converged; it is reused with AE/AWB off for the whole scene.
 - **Bluetooth headset microphones** run in 16 kHz voice-call mode, which is a protocol limit. Recommend
   the phone microphone for music.
