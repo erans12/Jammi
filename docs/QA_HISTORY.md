@@ -197,3 +197,9 @@ screen): **76 PASS, 0 FAIL**, 65 INFO.
 - `playback audio-health` on the emulator: buffer 181 ms; render blocks avg 2.3–3.7 ms but max 35–138 ms (a block is
   21.3 ms) with software GL/camera running; underruns 0–2 per playback. The old ≈42 ms buffer had no margin for such
   spikes. Phone values must be read from the owner's diagnostics.
+
+Run 15 (commit eed28d1: + metronome audition, preview clip-ended, camera look after AE/AWB settle, brightness, dev audio
+source): **79 PASS, 0 FAIL**, 62 INFO; 0 crashes, 0 ANRs; 4-take Preview 4/4 moving.
+- Camera: first take started while AE was `SEARCHING` → `look-not-stored` (the 0.10.0 behaviour would have stored that
+  unsettled look for the whole scene); a later take logged `settled:true` with exposure/ISO/AE/AWB/gains. The emulator's
+  fake camera has no manual-sensor capability, so a stored look itself is only testable on the phone.
