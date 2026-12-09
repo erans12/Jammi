@@ -185,3 +185,15 @@ Measured on the emulator (runs 3–4):
   720p 35 s in 55 s. Not representative of the phone.
 - Preview draws 1–8 fps here (software GL, decode 46–450 ms per frame), so playback A/V sync is INFO only.
 - Monkey + lifecycle: 0 crashes, 0 ANRs.
+
+## 0.10.1 (branch `claude/nifty-pasteur-jk3moj`)
+
+Run 14 (commit 957d418: overdub monitoring gain staging, playback buffer, AudioStats, sync diagnostics, export completion
+screen): **76 PASS, 0 FAIL**, 65 INFO.
+- New: `E2E-08b-completion-screen` PASS (normal export ends on the completion screen), `E2E-08b-stage-timing` PASS
+  (`master-analysis 0.7s · open-clips 0.2s · video-frames 23.1s (10.0 fps) · video-finish 0.4s · audio-render-mux 3.1s ·
+  verify 0.1s · total 28.0s`), `E2E-08b-gallery-save` PASS (MediaStore size 1436536 of 1436536).
+- 4-take Preview: 4/4 moving (mandatory check), decoder errors 0.
+- `playback audio-health` on the emulator: buffer 181 ms; render blocks avg 2.3–3.7 ms but max 35–138 ms (a block is
+  21.3 ms) with software GL/camera running; underruns 0–2 per playback. The old ≈42 ms buffer had no margin for such
+  spikes. Phone values must be read from the owner's diagnostics.
