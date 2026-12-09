@@ -99,3 +99,5 @@ if [ -f $U/1.apk ] && [ -f $U/2.apk ]; then
   done
   R=$(adb install -r $U/2.apk 2>&1 | tail -1 | tr -d '\r'); echo "QA|UPG-09-downgrade-refused|INFO|installing the lower versionCode over the rollback: $R (Android refuses a downgrade without uninstalling, which would delete the data; so a rollback ships with a higher versionCode)"
 else echo "QA|UPG-00-install-old|INFO|release APKs not provided (qa/android/upgrade-tags.txt), install-over check skipped"; fi
+# Design screenshots into the job log as well (the artifact storage host is not reachable from every reviewer's network).
+SH=$(ls $OUT/design-*.png $OUT/upgrade-*.png $OUT/design360-{home,stage,mix-custom,tempo,scene-custom,export}.png $OUT/design390-{home,stage,mix-custom,tempo,scene-custom,export}.png 2>/dev/null); if [ -n "$SH" ]; then echo "QASHOTS-BEGIN"; tar czf - $SH | base64 -w 120; echo "QASHOTS-END"; fi
