@@ -203,3 +203,20 @@ source): **79 PASS, 0 FAIL**, 62 INFO; 0 crashes, 0 ANRs; 4-take Preview 4/4 mov
 - Camera: first take started while AE was `SEARCHING` → `look-not-stored` (the 0.10.0 behaviour would have stored that
   unsettled look for the whole scene); a later take logged `settled:true` with exposure/ISO/AE/AWB/gains. The emulator's
   fake camera has no manual-sensor capability, so a stored look itself is only testable on the phone.
+
+## 0.11 minimal UI redesign (branch `claude/redesign-minimal`, test builds only, not on main)
+Emulator runs on API 34 (default 411 dp, 360 dp, 390 dp with font scale 1.3) with the new `design` modes and the
+install-over chain (release-signed APKs, `adb install -r`, data checked by md5 / project file / firstInstallTime):
+
+| Run | Build | Result |
+|---|---|---|
+| 48365104043 | design1 (27) | **launch crash** on every start: `Window.getInsetsController()` before `setContentView` (null DecorView, API 34). UPG-01 app alive=no. Fixed in design2; guarded by `tests/test_design.py`. |
+| 48380830844 | design2 (29) | E2E/legacy all PASS, install-over 26→29→30 PASS; design audit FAIL ×6: session name 22 dp tall (`setSingleLine()` resets `setMinHeight`), BPM pill 37 dp (`setBackground()` after `setPadding()` takes the InsetDrawable's padding), stage without a label. |
+| 48387835628 #1 | design3 (31) | design audit PASS at all widths; E2E-05/05a/08/11 FAIL: the fake camera delivered take 1's first frame 1752 ms after its audio (42 frames in 3.3 s), so slot 0 was empty at 1.5 s and the idle overlay never got a first frame. |
+| 48387835628 #2 | design3 (31), same commit | **94 PASS, 0 FAIL** (take 1 lead +1986 ms) → run #1 was emulator camera timing, not the UI change. |
+| 48394574644 | design4 (33) | **94 PASS, 0 FAIL**, 0 crashes, 0 ANRs; D-02 values unchanged after opening every sheet; D-03 48 dp; D-04 labels; install-over 26→33→34 PASS (recording md5 and project kept, firstInstallTime unchanged); 33 over 34 refused (downgrade). Screenshots at 360/390 dp + 1.3 font: no clipped labels. |
+
+Follow-up (engine, not changed by the redesign): if a take's video starts more than ~1 s after its audio, the idle
+overlay holds the first decoded frame until the clock reaches it, so that take shows no picture while idle.
+Screenshots are also written into the job log between `QASHOTS-BEGIN/END` (base64 tar), because the artifact storage
+host is not reachable from every reviewer's network.
