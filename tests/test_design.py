@@ -30,6 +30,11 @@ for tag in ['"review-close"','"review-mix"','"review-restart"','"review-toggle"'
 # diagnostics stay at the top of the Export sheet
 e=body(' void exportSheet(){')
 check(e.index('diagnosticsRow(box)')<e.index('"All takes together · MP4"'),'diagnostics row first in Export')
+# 0.11.0-design1 crashed at launch on API 34: Window.getInsetsController() dereferences a DecorView that does not exist
+# before setContentView. The light bars must go through getDecorView() first and can never throw out of onCreate.
+check('getWindow().getInsetsController()' not in main,'Window.getInsetsController() before setContentView crashes on API 34 (design1 launch crash)')
+oc=body(' @Override public void onCreate(Bundle b){')
+check('getDecorView().getWindowInsetsController()' in oc and 'catch(RuntimeException e){Diag.log("ui","system-bars"' in oc,'light system bars: decor first, guarded and logged')
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
