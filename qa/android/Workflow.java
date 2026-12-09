@@ -93,6 +93,7 @@ final class Workflow {
         log("E2E-06b-persisted", videos == 2 ? "PASS" : "FAIL", "project file on disk lists " + videos + " of 2 takes with their video file");
         preview("E2E-07");
         export("E2E-08", takes);
+        completion("E2E-08b");
         diagnostics("E2E-08d");
     }
 
@@ -205,6 +206,27 @@ final class Workflow {
     }
 
     List<android.app.Dialog> openDialogs() { List<android.app.Dialog> l = new ArrayList<>(); if (a.reviewDialog != null) l.add(a.reviewDialog); return l; }
+
+    /** 0.10.1 P0 export: a normal export ends on the completion screen with stage timing; Save to Gallery is verified through MediaStore. */
+    void completion(String id) throws Exception {
+        ui(() -> { a.pendingExport = null; a.exportSession(false); });
+        boolean done = waitFor(id + "-export", 300000, () -> !a.exporting && a.pendingExport != null);
+        File out = onUi(() -> a.pendingExport);
+        boolean shown = done && waitFor(id + "-shown", 8000, () -> a.completeDialog != null && a.completeDialog.isShowing());
+        String summary = onUi(() -> a.getSharedPreferences("export", 0).getString("lastSummary", ""));
+        log(id + "-completion-screen", shown ? "PASS" : "FAIL", "export finished on the completion screen: " + shown + "; file " + (out == null ? null : out.getName() + " " + out.length() + " bytes") + "; app message: " + message());
+        log(id + "-stage-timing", summary.contains("master-analysis") && summary.contains("video-frames") && summary.contains("audio-render-mux") ? "PASS" : "FAIL", "stages: " + summary);
+        if (out == null || !out.isFile()) return;
+        final android.net.Uri[] uri = {null}; final String[] err = {null}; final boolean[] fin = {false};
+        ui(() -> a.saveToGallery(out, (u, e) -> { uri[0] = u; err[0] = e; fin[0] = true; }));
+        waitFor(id + "-gallery", 60000, () -> fin[0]);
+        long size = -1;
+        if (uri[0] != null) try (android.os.ParcelFileDescriptor fd = a.getContentResolver().openFileDescriptor(uri[0], "r")) { size = fd.getStatSize(); }
+        log(id + "-gallery-save", uri[0] != null && size == out.length() ? "PASS" : "FAIL", "MediaStore " + uri[0] + " size " + size + " of " + out.length() + (err[0] == null ? "" : "; error " + err[0]));
+        if (uri[0] != null) try { a.getContentResolver().delete(uri[0], null, null); } catch (Exception ignored) {}
+        ui(() -> { if (a.completeDialog != null) a.completeDialog.dismiss(); });
+        waitFor(id + "-idle", 15000, () -> !a.busy && !a.exporting);
+    }
 
     void export(String id, List<MainActivity.Take> takes) throws Exception {
         ui(() -> { a.pendingExport = null; a.exportSession(true); });

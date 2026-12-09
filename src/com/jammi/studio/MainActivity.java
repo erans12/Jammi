@@ -297,7 +297,8 @@ Button closeReview=button("Close",CARD,()->{reviewCloseReason="close button";dia
  static String stageLabel(String stage){switch(stage){case "master-analysis":return "Measuring loudness · mastering the mix";case "open-clips":return "Opening the take videos";case "blend-sample":return "Matching scene colours";case "video-frames":return "Rendering video";case "video-finish":return "Finishing video";case "audio-render-mux":return "Rendering and adding the mastered audio";case "verify":return "Checking the file";default:return "Preparing";}}
  static void dismissQuietly(Dialog d){try{if(d.isShowing())d.dismiss();}catch(Exception ignored){}}
  /** 0.10.1 P0 export: a finished export always ends on this screen (never a silently closed window): preview, Gallery, Share, file, export again. */
- void exportComplete(File file,String summary){if(isFinishing()||isDestroyed())return;Dialog dialog=new Dialog(this);LinearLayout box=column();box.setBackgroundColor(BG);box.setPadding(dp(16),dp(16),dp(16),dp(16));
+ Dialog completeDialog;
+ void exportComplete(File file,String summary){if(isFinishing()||isDestroyed())return;Dialog dialog=new Dialog(this);completeDialog=dialog;LinearLayout box=column();box.setBackgroundColor(BG);box.setPadding(dp(16),dp(16),dp(16),dp(16));
   box.addView(text("Your session video is ready",20,INK));box.addView(text(String.format(Locale.US,"%.1f MB · ",file.length()/1e6)+summary,12,MUTED));
   VideoView video=new VideoView(this);box.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   final TextView status=text(getSharedPreferences("export",0).getString("lastGallery","").isEmpty()?"Not saved to your Gallery yet.":"Saved in Gallery · Movies/Jammi",14,INK);box.addView(status);
