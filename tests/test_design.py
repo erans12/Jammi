@@ -41,6 +41,11 @@ check('name.setSingleLine();name.setMinimumHeight(dp(48));' in main,'session nam
 bp=main[main.index('bpmPill=text('):main.index('stageWrap.addView(bpmPill')]
 check(bp.index('bpmPill.setBackground(')<bp.index('bpmPill.setPadding(') and 'bpmPill.setMinimumHeight(dp(48))' in bp,'BPM pill padding set after its background, 48 dp minimum')
 check('stage=new FeatherStage(this);stage.setContentDescription(' in main,'stage has an accessibility label')
+# design3 screenshots at 360 dp / 390 dp + font 1.3: history icon scrolled off, message drawn over the record button,
+# two-line row buttons clipped by a fixed height.
+check('chipBar.addView(versions,' in main and 'clips.addView(versions' not in main,'history icon pinned outside the scrolling take chips')
+check('root.addView(message,new LinearLayout.LayoutParams(-1,-2));' in main,'stage message line wraps its height (large fonts)')
+check('void rowButton(LinearLayout r,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);' in main,'row buttons wrap their label height')
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
