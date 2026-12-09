@@ -35,6 +35,12 @@ check(e.index('diagnosticsRow(box)')<e.index('"All takes together · MP4"'),'dia
 check('getWindow().getInsetsController()' not in main,'Window.getInsetsController() before setContentView crashes on API 34 (design1 launch crash)')
 oc=body(' @Override public void onCreate(Bundle b){')
 check('getDecorView().getWindowInsetsController()' in oc and 'catch(RuntimeException e){Diag.log("ui","system-bars"' in oc,'light system bars: decor first, guarded and logged')
+# design2 emulator audit (D-03/D-04): setSingleLine() resets TextView.setMinHeight, setBackground() after setPadding()
+# replaces the padding with the drawable's, and the stage had no label.
+check('name.setSingleLine();name.setMinimumHeight(dp(48));' in main,'session name keeps a 48 dp View minimum after setSingleLine')
+bp=main[main.index('bpmPill=text('):main.index('stageWrap.addView(bpmPill')]
+check(bp.index('bpmPill.setBackground(')<bp.index('bpmPill.setPadding(') and 'bpmPill.setMinimumHeight(dp(48))' in bp,'BPM pill padding set after its background, 48 dp minimum')
+check('stage=new FeatherStage(this);stage.setContentDescription(' in main,'stage has an accessibility label')
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
