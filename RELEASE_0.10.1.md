@@ -1,4 +1,4 @@
-# Jammi 0.10.1 — clean overdub monitoring, audio/sync/export evidence, export completion screen (versionCode 26)
+# Jammi 0.10.1 — clean overdub monitoring, audio/sync/export evidence, export completion screen (GitHub Release `v0.10.1-build16`, versionCode 26)
 
 Answers the 0.10.0 real-device QA report (Redmi Note 15 Pro+, Dec 8–9) and the owner's clarification that the
 **export sounds good but the overdub headphone mix distorts**. Installs over 0.10.0 (same ID, same key, versionCode 26);
@@ -62,8 +62,11 @@ project JSON unchanged (no new or renamed keys; new settings live in app prefere
 ## Verified (how)
 * JVM: 23 test files pass (new: `test_audio_chain`, `test_monitor_mix`, `test_export_timeline`; extended: latency,
   transport, regressions); numeric gate `qa/jvm/compare.sh … v097`: 25 PASS / 0 FAIL.
-* Emulator E2E: see `docs/QA_HISTORY.md` for the run on this branch (completion screen, stage timing, Gallery save via
-  MediaStore are new E2E checks).
+* Emulator E2E run 14 (957d418): 76 PASS / 0 FAIL — new: completion screen, per-stage timing, Gallery save via MediaStore
+  (size verified); 4-take Preview 4/4 moving. Run 15 (eed28d1, released code): 79 PASS / 0 FAIL, 0 crashes, 0 ANRs;
+  camera refused to store an unsettled look (AE `SEARCHING`).
+* Signed build `v0.10.1-build16`: certificate SHA-256 C2C351FC…71877, package `com.jammi.studio`, versionCode 26,
+  all tests and the gate passed in CI.
 
 ## Not verified on the phone (the emulator cannot show these)
 * That the overdub headphone mix now sounds clean on the Redmi (the root cause is measured in the JVM; real ears decide).
