@@ -47,6 +47,10 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
     /** Time spent per drawn frame (ns, summed): decoding, drawing, handing the frame to the view. */
     long decodeNs, drawNs, swapNs;
     volatile int idleFrames = 0;
+    /** 0.10.1: frames and time while the clock runs (playback/recording), separate from the idle overlay. */
+    volatile int activeFrames = 0;
+    volatile long activeMs = 0, activeSince = -1;
+    String activeFps() { long ms = activeMs + (activeSince >= 0 ? SystemClock.elapsedRealtime() - activeSince : 0); return ms < 500 ? "n/a" : String.valueOf(Math.round(activeFrames * 10000.0 / ms) / 10.0); }
     String timing() { int n = Math.max(1, framesDrawn); return String.format(java.util.Locale.US, "decode %.1f ms, draw %.1f ms, swap %.1f ms per frame", decodeNs / 1e6 / n, drawNs / 1e6 / n, swapNs / 1e6 / n); }
     private final Object lock = new Object();
     private SurfaceTexture texture;
@@ -119,7 +123,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         if (t != null) try { t.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (t != null && t.isAlive()) Diag.log("composition", "close-timeout", "mode", mode, "ms", since(), "status", status);
         if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
-        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "latchWaits", latchWaits, "status", status);
+        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "activeFrames", activeFrames, "activeFps", activeFps(), "idleFrames", framesDrawn - activeFrames, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "latchWaits", latchWaits, "status", status);
     }
 
     private void run() {
@@ -180,6 +184,8 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 synchronized (lock) { if (texture != st) break; w = width; h = height; }
                 long frameStart = SystemClock.elapsedRealtime();
                 long ms = clock.sessionMs();
+                boolean active = ms != IDLE;
+                if (active && activeSince < 0) activeSince = frameStart; else if (!active && activeSince >= 0) { activeMs += frameStart - activeSince; activeSince = -1; }
                 // Idle (nothing playing or recording): hold the current pictures, as 0.9.9's paused players did; no decoding while the camera waits.
                 if (ms == IDLE) ms = lastHeld;
                 else lastHeld = ms;
@@ -210,7 +216,8 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                         if (c.hasImage && !ready.get(i)) { ready.set(i, true); Diag.log("composition", "first-frame", "name", t.name, "mode", mode, "ms", since()); }
                         synchronized (positionMs) { positionMs[i] = c.shownPts < 0 ? -1 : c.shownPts / 1000; }
                         if (c.shownPts != lastShown[i]) { lastShown[i] = c.shownPts; lastMoveMs[i] = ms; stallReported[i] = false; }
-                        else if (c.hasImage && ms - lastMoveMs[i] > 2000 && time * 1000 > c.shownPts + 500000 && !stallReported[i] && stallReports < 12) { stallReported[i] = true; stallReports++; Diag.log("composition", "clip-stalled", "name", t.name, "mode", mode, "sessionMs", ms, "targetMs", time, "shownMs", c.shownPts / 1000, "decodedMs", c.pts / 1000, "seekedTo", c.seekedTo, "heldPts", c.heldPts, "pendingPts", c.pendingPts, "sinceSeekMs", (System.nanoTime() - c.seekNs) / 1000000, "lateShown", c.lateShown, "dropped", c.dropped, "inputEnd", c.inputEnd, "outputEnd", c.outputEnd, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0); }
+                        else if (c.hasImage && c.outputEnd && !stallReported[i]) { stallReported[i] = true; Diag.log("composition", "clip-ended", "name", t.name, "mode", mode, "sessionMs", ms, "targetMs", time, "lastFrameMs", c.shownPts / 1000, "durationMs", c.duration / 1000); }
+                        else if (c.hasImage && !c.outputEnd && ms - lastMoveMs[i] > 2000 && time * 1000 > c.shownPts + 500000 && !stallReported[i] && stallReports < 12) { stallReported[i] = true; stallReports++; Diag.log("composition", "clip-stalled", "name", t.name, "mode", mode, "sessionMs", ms, "targetMs", time, "shownMs", c.shownPts / 1000, "decodedMs", c.pts / 1000, "seekedTo", c.seekedTo, "heldPts", c.heldPts, "pendingPts", c.pendingPts, "sinceSeekMs", (System.nanoTime() - c.seekNs) / 1000000, "lateShown", c.lateShown, "dropped", c.dropped, "inputEnd", c.inputEnd, "outputEnd", c.outputEnd, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0); }
                     } catch (Exception e) {
                         decoderErrors++;
                         Diag.error("composition", "decoder-error", e, "name", t.name, "mode", mode, "sessionMs", ms);
@@ -251,6 +258,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 gl.swap();
                 swapNs += System.nanoTime() - t2;
                 framesDrawn++;
+                if (active) activeFrames++;
                 if (framesDrawn % 150 == 0 && (!overlay || idleReports++ < 3)) Diag.log("composition", "visual-sync", "mode", mode, "sessionMs", ms, "positions", java.util.Arrays.toString(positions()), "seeks", seeks, "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing());
                 long spent = SystemClock.elapsedRealtime() - frameStart;
                 if (spent < 33) Thread.sleep(33 - spent);

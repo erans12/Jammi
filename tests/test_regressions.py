@@ -174,3 +174,21 @@ assert 'float t = backingTrim;' in (root/'src/com/jammi/studio/MonitorMix.java')
 assert 'PLAYBACK_BUFFER_MS*RATE/1000*channels*2' in main10 and 'static final int PLAYBACK_BUFFER_MS=160;' in main10, 'headphone playback keeps >=160 ms of buffer against camera/GL/GC pauses'
 assert 'Diag.log("playback","underrun"' in main10 and '"audio-health"' in main10, 'underruns, render time, limiter gain and the output device are logged per playback'
 print('PASS: live monitoring is gain-staged like the export, underruns are measured')
+# 0.10.0 phone: clip-stalled was logged with inputEnd/outputEnd true - a take shorter than the session that reached its end.
+st=(root/'src/com/jammi/studio/StageCompositor.java').read_text()
+assert 'c.hasImage && c.outputEnd && !stallReported[i]) { stallReported[i] = true; Diag.log("composition", "clip-ended"' in st and 'c.hasImage && !c.outputEnd && ms - lastMoveMs[i] > 2000' in st, 'end of stream is reported as clip-ended, never as a stall'
+assert '"activeFps", activeFps()' in st, 'active and idle overlay rendering are measured separately'
+print('PASS: preview end of a shorter take is not a stall; idle vs active fps')
+# Owner, 0.10.0 P1: the metronome is auditioned inside its sheet (play/stop) and tempo/meter/level change while it plays.
+assert 'if(metroPreview&&!recording&&(bpm!=liveTempo||beatsPerBar!=liveMeter)){liveTempo=bpm;liveMeter=beatsPerBar;clickOrigin=frame+MonitorMix.LATENCY;}' in main10, 'audition follows tempo/meter live, restarting on a downbeat (recording keeps its fixed tempo)'
+assert '"▶  Play click"' in main10 and 'volatile int bpm=90,beatsPerBar=4;' in main10, 'play/stop inside the metronome sheet'
+print('PASS: metronome audition with live tempo')
+# 0.10.0 phone: video too dark with a green cast. The scene look (exposure, ISO, WB gains) was stored from whatever frame
+# was latest when the first take started, without checking AE/AWB convergence, then reused with AE/AWB off for every take.
+vc=(root/'src/com/jammi/studio/VideoCapture.java').read_text()
+assert 'if(!converged()){Diag.log("camera","look-not-stored"' in vc, 'a look is stored only after AE and AWB settled'
+assert 'while(!converged()&&System.nanoTime()<settle)' in vc and 'Diag.log("camera","look","settled",converged(),"storedLook",stored,"sensor",sensorState());' in vc, 'take start waits briefly for AE/AWB and logs exposure, ISO, AE/AWB state, compensation, gains'
+assert 'request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev);' in vc and 'cameraLookRows(box);' in main10, 'brightness is real AE compensation, with reset and re-measure'
+print('PASS: camera look stored only after AE/AWB convergence; sensor values logged; brightness control')
+assert 'setAudioSource(captureSource(route.communication,raw))' in main10 and 'exportTier()==ExportPlan.Tier.DEVELOPER?getPreferences(0).getString("devAudioSource","auto"):"auto"' in main10, 'only Developer test mode can force an audio source; normal builds keep UNPROCESSED/VOICE_RECOGNITION'
+print('PASS: developer audio source A/B for the take ceiling')
