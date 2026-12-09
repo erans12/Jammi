@@ -38,7 +38,7 @@ run_mode() { # mode timeout-seconds
   echo "=========== $1 ==========="; grep -o "QA|.*" $OUT/$1-log.txt | grep -v "|SHOT|"
   grep -q "E2E-DONE-$1" $OUT/$1-log.txt || echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
-  echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
+  echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio health / calibration / input analysis ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"event":"(audio-health|underrun|buffer|aligned|summary|input-analysis|ceiling-detected|stage|mediastore|complete-shown|session-done)"' | cut -c1-500 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
 run_mode e2e1 420
 run_mode e2e2 480

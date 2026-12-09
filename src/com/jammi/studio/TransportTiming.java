@@ -6,7 +6,19 @@ final class TransportTiming {
  static int trimFrames(long inputZero,long outputZero,long prefix){
   return (int)Math.max(0,Math.min(Integer.MAX_VALUE,Math.round((outputZero-inputZero)*RATE/1e9)+prefix));
  }
- /**
+  /**
+  * Audio frame the preview picture follows when the AudioTrack position stops moving (0.10.1). Before the head first
+  * advances the route is still starting (Bluetooth/USB can take ~0.5 s): the picture waits at the start instead of running on
+  * the wall clock, which made it run ahead by the startup delay and then step back (0.10.0 phone: backsteps up to 489 ms
+  * while recording). After a real mid-playback stall of more than 400 ms (an earbud pausing) the picture continues from the
+  * stalled position at real time. A head that never moves within 2 s is treated as a broken clock: wall time since play().
+  */
+ static long followFrame(long frame,boolean advanced,long stalledNs,long sinceBeganNs,int rate){
+  if(advanced)return stalledNs>400000000L?frame+Math.round((stalledNs-400000000L)*rate/1e9):frame;
+  if(sinceBeganNs>2000000000L)return Math.max(frame,Math.round((sinceBeganNs-2000000000L)*rate/1e9));
+  return frame;
+ }
+/**
   * The picture clock of one playback never runs backwards. AudioTrack can report a lower position after the
   * wall-clock stall fallback ran ahead, or while its timestamp settles at start; each backward step made every
   * decoder seek back to a keyframe (0.10 E2E run 5: a take jumped back to 0 while playing). A new playback

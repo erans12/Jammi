@@ -30,6 +30,12 @@ public class TransportTest {
   check(st.next(1,690)==700&&st.next(1,733)==733,"resumes once audio catches up");
   check(st.next(2,3000)==3000&&st.next(2,0)==3000,"new playback starts a fresh clock, then is monotonic");
   check(st.next(3,0)==0&&st.backsteps==0,"restart from 0 is a new epoch, not a backstep");
+  long ms=1000000L;
+  check(TransportTiming.followFrame(0,false,490*ms,490*ms,48000)==0,"route still starting: picture waits at the start (no run-ahead, so no later backstep)");
+  check(TransportTiming.followFrame(0,false,2500*ms,2500*ms,48000)==24000,"a head that never moves within 2 s falls back to wall time, continuously from 0");
+  check(TransportTiming.followFrame(96000,true,300*ms,5000*ms,48000)==96000,"short stall after start: hold");
+  check(TransportTiming.followFrame(96000,true,900*ms,5000*ms,48000)==96000+24000,"mid-playback stall: continue from the stalled frame, not from play() time");
+  long prev=96000;boolean mono=true;for(long t=0;t<4000;t+=10){long f=TransportTiming.followFrame(96000,true,t*ms,5000*ms,48000);mono&=f>=prev&&f-prev<=480;prev=f;}check(mono,"stall fallback is continuous (no jump at the 400 ms threshold)");
   System.out.println("PASS: preview clock is monotonic within a playback, fresh per playback");
   System.out.println("PASS: continuous count-in/backing boundary, 16 tempo/meter combinations, 5 startup delays, timestamp mapping");
  }

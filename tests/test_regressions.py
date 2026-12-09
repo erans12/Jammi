@@ -141,3 +141,36 @@ wf=(root/'qa/android/Workflow.java').read_text()
 assert 'log("E2E-16-four-take-moving", ready && moving == 4 ? "PASS" : "FAIL"' in wf, 'E2E: all 4 takes must advance (mandatory)'
 assert 'log("E2E-16-four-take-preview", !ready || moving < 4 ? "FAIL"' in wf, 'E2E: 4-take preview fails whenever a take is frozen'
 print('PASS: 4-take Preview keeps every take moving (decode order + mandatory E2E check)')
+# 0.10.0 phone report (P0 audio): six takes, all with the identical peak 17381 (-5.51 dBFS) and "0 clipped samples".
+# A ceiling below full scale is clipping too: the take analysis, the live input warning and the load-time analysis
+# use AudioStats (flat tops at the extreme), proven in test_audio_chain.py; the originals can be exported untouched.
+assert 'final AudioStats inputStats=completed==null?null:AudioStats.of(completed);' in main10 and 'overloaded=clipped||inputStats!=null&&inputStats.clipped(),' in main10, 'a take flattened below full scale is reported as distorted'
+assert 'liveInput.feed(chunk,n);if(!inputFlat&&liveInput.clipping())' in main10 and '"ceiling-detected"' in main10, 'flat-top input warns while recording'
+assert 'measureMissing();analyzeInputs();' in main10 and '"input-analysis"' in main10, 'every loaded take is analysed for a ceiling (old projects too)'
+raw=main10[main10.index('void exportRawTakes(){'):]; raw=raw[:raw.index('\n')]
+assert 'Pcm.map(pcmFile,0)' in raw and 'monoStream(raw)' in raw and 'masteredMix' not in raw and 'Smart' not in raw.replace('Smart Mix or mastering',''), 'raw export writes the untouched, untrimmed original PCM'
+assert 'if(exportTier()==ExportPlan.Tier.DEVELOPER){space(box,10);action(box,"Developer · original take audio · ZIP"' in main10, 'raw export is offered only in Developer test mode'
+print('PASS: input ceiling (flat-top below full scale) detected, warned, logged and exportable raw')
+# 0.10.0 phone report (P0 sync): takes 3/4 logged playbackWorking=false and outputHead 0/-1 with aligned=true. Root cause:
+# stopAll() sets recording=false and flushes the AudioTrack before the capture thread writes its summary, so those values
+# described the state after Stop. Monitoring is now sampled while recording, and the alignment method is always named.
+assert '"monitorHeadMaxWhileRecording",monitorHeadMax' in main10 and '"outputHeadAfterStop",outPos,"playbackAfterStop",playbackWorking' in main10, 'monitor health is measured during the take, after-stop values are labelled as such'
+assert '"FALLBACK start times (monitor clock unavailable)"' in main10 and '"alignSpreadMs",timingClock.spreadMs()' in main10, 'alignment method and confidence are logged, never a bare aligned=true'
+assert 'Diag.log("capture","aligned","method","audio-timestamps"' in main10, 'the moment of alignment is logged with offset, spread and trim components'
+# Calibration cancelled by onPause was dropped silently (return before any message).
+assert 'protected void onPause(){stopReason="Jammi left the screen";' in main10 and 'if(token!=countdownGeneration){String why=' in main10, 'a cancelled calibration records and shows why'
+assert 'Diag.log("calibration","failed"' in main10 and 'Diag.log("playback","failed","error",String.valueOf(e));}finally{if(input==ar)' not in main10, 'calibration errors are logged as calibration, not playback'
+assert 'getPreferences(0).getString("syncStatus:"+key,"")' in main10, 'the sync sheet shows the last calibration status'
+print('PASS: sync diagnostics name the alignment method; calibration cancellation is explained')
+# 0.10.0 phone: preview clock backsteps up to 489 ms while recording. The stall fallback measured wall time from play(),
+# which includes the route startup delay; before the head first moved the picture ran ahead and later stepped back.
+assert 'frame=TransportTiming.followFrame(frame,clockAdvanced,now-clockStallSince,now-playbackBeganNs,RATE);' in main10 and 'long wall=Math.round((now-playbackBeganNs)*RATE/1e9);if(wall>frame)frame=wall;}' not in main10, 'the picture waits for the audio to start; stalls extrapolate from the stalled frame'
+print('PASS: preview clock does not run ahead during route startup')
+# Owner, 0.10.0: the export sounds good; distortion is heard while overdubbing. Root cause (measured in test_monitor_mix.py):
+# the live headphone mix fed the raw sum of the previous takes into the monitor limiter; with 3+ takes at -5.5 dBFS it
+# limited by 4-7 dB continuously (THD+N -12..-23 dB) while the export lowers the mix to -14 LUFS first (THD+N ~-80 dB).
+assert 'if(streamingMix)monitor.backingTrim=MonitorMix.backingTrim(tracks);' in main10, 'the headphone mix is gain-staged like the export before its limiter'
+assert 'float t = backingTrim;' in (root/'src/com/jammi/studio/MonitorMix.java').read_text(), 'the monitor applies the backing trim before the limiter'
+assert 'PLAYBACK_BUFFER_MS*RATE/1000*channels*2' in main10 and 'static final int PLAYBACK_BUFFER_MS=160;' in main10, 'headphone playback keeps >=160 ms of buffer against camera/GL/GC pauses'
+assert 'Diag.log("playback","underrun"' in main10 and '"audio-health"' in main10, 'underruns, render time, limiter gain and the output device are logged per playback'
+print('PASS: live monitoring is gain-staged like the export, underruns are measured')

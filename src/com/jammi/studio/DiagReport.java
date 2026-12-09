@@ -97,6 +97,8 @@ final class DiagReport {
         section(h, "Microphone and audio");
         safe(h, () -> audio(c, snap.lastInput));
         for (String l : DiagText.newest(log, x -> { String a = DiagText.area(x); return a.equals("capture") || a.equals("input") || a.equals("take"); }, 10)) h.append(DiagText.readable(l, zone)).append('\n');
+        section(h, "Take input analysis (clipping at full scale or at a lower flat ceiling)");
+        for (String l : DiagText.newest(log, x -> { String e = DiagText.event(x); return e.equals("input-analysis") || e.equals("ceiling-detected") || e.equals("levels") || e.equals("raw-take"); }, clipboard ? 12 : 40)) h.append(DiagText.readable(l, zone)).append('\n');
         section(h, "Video codecs (decoders and encoders)");
         safe(h, DiagReport::codecs);
         section(h, "Recent app exits (Android)");
