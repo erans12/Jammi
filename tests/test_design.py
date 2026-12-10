@@ -75,6 +75,11 @@ check('"Scene layout","Scene",INK,' in main,'secondary tools stay neutral')
 jam=(root/'src/com/jammi/studio/JamIcon.java').read_text()
 check('p.setColor(ink);p.setAlpha(a);c.drawCircle(cx,cy,r,p);' in jam,'record key is a solid disc')
 for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main and g not in jam,'no gradients: '+g)
+# QA harness (design7 runs): Preview closes the camera on the main thread (~5.4 s on the emulator), so the design mode must wait
+# until the stage window has its focus back from the last sheet, or the pending FocusEvent turns into an input ANR that kills the run
+wf=(root/'qa/android/Workflow.java').read_text();dz=wf[wf.index('    void design() throws Exception {'):wf.index('    void phase1()')]
+check('a.hasWindowFocus()' in dz and dz.index('a.hasWindowFocus()')<dz.index('a.reviewSession()'),'design mode waits for window focus before opening Preview')
+check('mainStack()' in wf and 'UI-STALL' in wf,'harness logs the main-thread stack when a UI action stalls')
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')

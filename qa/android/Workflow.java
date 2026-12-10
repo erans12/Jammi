@@ -164,7 +164,16 @@ final class Workflow {
         android.content.SharedPreferences.Editor e = prefs.edit();
         for (String k : new String[]{"mixCustom", "tempoCustom", "sceneCustom", "exportCustom", "takeCustom"}) { Object o = before.get(k); if (o instanceof Boolean) e.putBoolean(k, (Boolean) o); else e.remove(k); }
         e.commit();
+        // Preview closes the camera on the main thread first; the emulator's CameraDevice.close() takes ~5.4 s there (UI-STALL lines,
+        // design6 and design7 alike). The window must have its focus back from the last sheet before that, otherwise the pending
+        // FocusEvent waits > 5 s, Android files an input ANR and (error dialogs hidden) kills the harness (runs 48665653122 / 48665658793).
+        // A finger tap on Preview always comes from the focused stage window, so this is the real-use order.
+        boolean focused = waitQuiet(6000, () -> a.hasWindowFocus());
+        Thread.sleep(500);
+        log("D-05-focus-before-preview", focused ? "PASS" : "INFO", "stage window has input focus again after the last sheet: " + focused);
+        long opening = SystemClock.elapsedRealtime();
         ui(() -> a.reviewSession());
+        log("D-06-preview-open", "INFO", (SystemClock.elapsedRealtime() - opening) + " ms on the main thread to open Preview (camera close + dialog; the emulator camera is slow to close, see UI-STALL)");
         Thread.sleep(2500);
         log("SHOT", "READY", "preview");
         Thread.sleep(3500);
