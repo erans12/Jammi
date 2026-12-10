@@ -31,8 +31,22 @@ anr_report() { # mode entries-before
   grep -E "^(Process|Subject|Foreground): " $OUT/$1-anr-new.txt | head -12 | sed "s/^/QA|ANR-$1|INFO|/"
   awk '/^"main"/{f=1} f{print; if(++k>=30) exit}' $OUT/$1-anr-new.txt | sed "s/^/QA|ANR-$1-main|INFO|/"
 }
+# A system app's ANR dialog from an earlier part (design7 run 48670712843: "Pixel Launcher isn't responding", shown before error
+# dialogs were hidden) stays on screen, covers every later screenshot and holds input focus; hiding error dialogs only stops new
+# ones. Its app is closed so the dialog goes (Android clears a process's error dialogs when it dies; the launcher restarts as needed).
+clear_sys_dialogs() { # label
+  local k f p
+  for k in 1 2 3; do
+    f=$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' | tr -d '\r')
+    case "$f" in *"Not Responding: "*|*"Application Error: "*) ;; *) echo "QA|SYS-DIALOG-$1|INFO|none (focus: ${f##*mCurrentFocus=})"; return 0;; esac
+    p=$(echo "$f" | sed -E 's/.*(Not Responding|Application Error): ([^ }]+).*/\2/'); p=${p%%:*}
+    echo "QA|SYS-DIALOG-$1|INFO|${f##*mCurrentFocus=} -> force-stop $p"
+    adb shell am force-stop "$p"; sleep 2
+  done
+}
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
+  case $1 in design*) clear_sys_dialogs $1;; esac
   local A0; A0=$(anr_count)
   adb logcat -c
   adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W CCodec:W MediaCodec:W Codec2Client:W ActivityManager:W *:S > $OUT/$1-log.txt &
@@ -68,9 +82,12 @@ run_mode e2e2 480
 run_mode legacy 1500
 # 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts.
 # A system app's ANR (design7 run: "Pixel Launcher isn't responding") left its dialog over every screenshot; ANRs are
-# still counted from logcat (APP-03), so error dialogs are hidden before the screenshots. (Restarting the launcher as well
-# coincided with Preview hanging after its first decoder in two runs; it is not done.)
+# still counted from logcat (APP-03), so error dialogs are hidden before the screenshots. With dialogs hidden Android kills an
+# app that has an ANR instead of asking: the harness's own input ANR (Preview's ~5.4 s camera close on the main thread while a
+# FocusEvent was pending) then ended a design mode early; Workflow waits for the window's focus before Preview (D-05).
 adb shell settings put global hide_error_dialogs 1; sleep 1
+# the setting is read on the next configuration change: apply one now, so a new system ANR during the design modes is not shown
+adb shell wm density 421; sleep 2; adb shell wm density reset; sleep 3
 run_mode design 300
 adb shell wm density 480; sleep 3; run_mode design360 300
 adb shell wm density 443; adb shell settings put system font_scale 1.3; sleep 3; run_mode design390 300
