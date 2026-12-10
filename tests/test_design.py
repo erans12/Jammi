@@ -46,6 +46,18 @@ check('stage=new FeatherStage(this);stage.setContentDescription(' in main,'stage
 check('chipBar.addView(versions,' in main and 'clips.addView(versions' not in main,'history icon pinned outside the scrolling take chips')
 check('root.addView(message,new LinearLayout.LayoutParams(-1,-2));' in main,'stage message line wraps its height (large fonts)')
 check('void rowButton(LinearLayout r,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);' in main,'row buttons wrap their label height')
+# 0.11 visual polish on design4 (owner, 2026-12-10): one colour family per function, secondary controls neutral,
+# key-like press, clear disabled/selected states, no gradients; layout untouched.
+for v in ['REC=0xffe0503c','PLAYC=0xff2f6cc9','MIXC=0xff6b54c9','TEMPOC=0xff9a5b00','OKC=0xff1b8159','FXC=0xffbf3f78']:check(v in main,'function colour missing: '+v)
+check('tint(b,color);press(b);' in body(' Button button(String s,'),'every text button gets the press animation')
+check('press(b);' in body(' Button icon(String glyph,'),'every icon key gets the press animation')
+check(' GradientDrawable fillShape(' in main and '-android.R.attr.state_enabled' in body(' GradientDrawable fillShape(') and 'android.R.attr.state_selected' in body(' GradientDrawable fillShape('),'fills have disabled and selected states')
+check('record=icon("record","Record a take",BG,REC,' in main,'record key in coral')
+check('play=icon("play","Play all takes",PLAY_SOFT,PLAYC,' in main and 'icon("mix","Live mixer",MIX_SOFT,MIXC,' in main,'playback blue, mixer lavender')
+check('"✓  Keep · next layer",OKC,' in main and '"Apply scene",OKC,' in main,'keep / confirm in mint')
+check('"Tempo",TEMPOC,this::metronomeSheet' in main and 'preset.equals(p[1])?FXC:BG' in main,'tempo amber, effects pink')
+check('"Scene layout","Scene",INK,' in main,'secondary tools stay neutral')
+for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main,'no gradients: '+g)
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
