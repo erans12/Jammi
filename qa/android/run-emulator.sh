@@ -38,6 +38,8 @@ run_mode() { # mode timeout-seconds
   adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W CCodec:W MediaCodec:W Codec2Client:W ActivityManager:W *:S > $OUT/$1-log.txt &
   local LC=$!
   adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity --es mode $1 >/dev/null
+  # the system's focused window once a second (design modes: Preview's camera close + a pending FocusEvent made input ANRs)
+  local FS=""; case $1 in design*) ( while true; do adb shell 'echo $(date +%T) $(dumpsys window | grep -m1 mCurrentFocus=)' 2>/dev/null; sleep 1; done ) > $OUT/$1-focus.txt & FS=$!;; esac
   local shots=0
   for i in $(seq 1 $(( $2 / 2 ))); do
     n=$(grep -c "|SHOT|READY|" $OUT/$1-log.txt 2>/dev/null); n=${n:-0}
@@ -46,6 +48,7 @@ run_mode() { # mode timeout-seconds
     sleep 2
   done
   sleep 1; kill $LC 2>/dev/null
+  if [ -n "$FS" ]; then kill $FS 2>/dev/null; tr -d '\r' < $OUT/$1-focus.txt | awk '{f=$0; sub(/^[^ ]+ /,"",f); if(f!=p){print; p=f}}' | head -60 | sed "s/^/QA|FOCUS-$1|INFO|/"; fi
   echo "=========== $1 ==========="; grep -o "QA|.*" $OUT/$1-log.txt | grep -v "|SHOT|"
   if ! grep -q "E2E-DONE-$1" $OUT/$1-log.txt; then echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
     # evidence for a hang: Java stacks of the harness process (main and Jammi threads) and the codec / ANR lines

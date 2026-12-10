@@ -105,8 +105,11 @@ final class Workflow {
         ui(() -> audit(name, sheet && a.sheet != null ? a.sheet.getWindow().getDecorView() : a.getWindow().getDecorView()));
         log("SHOT", "READY", name);
         Thread.sleep(3500);
+        focus("after shot " + name);
     }
-    void sheet(String name, Runnable open) throws Exception { ui(open); shot(name, true); ui(() -> { if (a.sheet != null) a.sheet.dismiss(); }); Thread.sleep(400); }
+    /** Which of the harness's windows holds input focus (the host samples the system's focused window in parallel). */
+    void focus(String where) throws Exception { log("FOCUS", "INFO", where + ": activity=" + onUi(() -> a.hasWindowFocus()) + " sheet=" + onUi(() -> a.sheet == null ? "none" : a.sheet.isShowing() + "/" + a.sheet.getWindow().getDecorView().hasWindowFocus()) + " review=" + onUi(() -> a.reviewDialog == null ? "none" : String.valueOf(a.reviewDialog.isShowing()))); }
+    void sheet(String name, Runnable open) throws Exception { ui(open); shot(name, true); ui(() -> { if (a.sheet != null) a.sheet.dismiss(); }); Thread.sleep(400); focus("after dismissing " + name); }
 
     void design() throws Exception {
         android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
@@ -122,6 +125,7 @@ final class Workflow {
         ui(() -> a.openProject(file));
         waitFor("design-camera", 25000, () -> a.cameraReady);
         Thread.sleep(1500);
+        focus("stage open");
         log("D-01-project", onUi(() -> a.takes.size()) >= 3 ? "PASS" : "INFO", "opened " + file + " with " + onUi(() -> a.takes.size()) + " takes");
         shot("stage", false);
         // 0.11 bold colour: the record key in its recording look and a pressed key (visual states only, nothing records)
@@ -168,7 +172,9 @@ final class Workflow {
         // design6 and design7 alike). The window must have its focus back from the last sheet before that, otherwise the pending
         // FocusEvent waits > 5 s, Android files an input ANR and (error dialogs hidden) kills the harness (runs 48665653122 / 48665658793).
         // A finger tap on Preview always comes from the focused stage window, so this is the real-use order.
+        focus("before the focus wait");
         boolean focused = waitQuiet(6000, () -> a.hasWindowFocus());
+        focus("before Preview");
         Thread.sleep(500);
         log("D-05-focus-before-preview", focused ? "PASS" : "INFO", "stage window has input focus again after the last sheet: " + focused);
         long opening = SystemClock.elapsedRealtime();
