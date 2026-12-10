@@ -220,3 +220,10 @@ Follow-up (engine, not changed by the redesign): if a take's video starts more t
 overlay holds the first decoded frame until the clock reaches it, so that take shows no picture while idle.
 Screenshots are also written into the job log between `QASHOTS-BEGIN/END` (base64 tar), because the artifact storage
 host is not reachable from every reviewer's network.
+
+### 0.11 colour and touch polish (design5 / design6, on the approved design4 layout)
+| Run | Build | Result |
+|---|---|---|
+| 48600337276 #1 | design5 (35) | design D-02/03/04 PASS at 411/360/390 dp, install-over PASS; E2E-08/11 export FAIL "Decoder stalled: Take 2" (camera and overlay released before the export, as logged; legacy and 4-take exports PASS) |
+| 48600337276 #2 | design5 (35), same commit | **94 PASS, 0 FAIL**, export PASS → run #1 was the emulator's software decoder (same symptom as 0.10 runs 4/10) |
+| 48606615370 | design6 (37) | **94 PASS, 0 FAIL**, 0 crashes, 0 ANRs; install-over 26→37→38 PASS |
