@@ -55,6 +55,7 @@ check(' GradientDrawable fillShape(' in main and '-android.R.attr.state_enabled'
 check('record=icon("record","Record a take",BG,REC,' in main,'record key in coral')
 check('play=icon("play","Play all takes",PLAY_SOFT,PLAYC,' in main and 'icon("mix","Live mixer",MIX_SOFT,MIXC,' in main,'playback blue, mixer lavender')
 check('"✓  Keep · next layer",OKC,' in main and '"Apply scene",OKC,' in main,'keep / confirm in mint')
+check('countIn==seconds?TEMPO_FILL:BG' in main and 'if(fill==TEMPO_FILL)return TEMPO_DEEP;' in main,'selected tempo chips in warm amber with dark text')
 check('"Tempo",TEMPOC,this::metronomeSheet' in main and 'preset.equals(p[1])?FXC:BG' in main,'tempo amber, effects pink')
 check('"Scene layout","Scene",INK,' in main,'secondary tools stay neutral')
 for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main,'no gradients: '+g)
