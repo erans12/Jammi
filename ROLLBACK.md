@@ -1,11 +1,11 @@
 # Rollback build of Jammi 0.10.1
 
 This branch is **exactly the code of the signed release `v0.10.1-build16`** (commit e4b1e6d) with only the version raised:
-`versionCode 38`, `versionName 0.10.1-rollback6` (earlier rollback builds had 28 to 36) (Android refuses to install a lower versionCode over a higher one, and
+`versionCode 40`, `versionName 0.10.1-rollback7` (earlier rollback builds had 28 to 38) (Android refuses to install a lower versionCode over a higher one, and
 uninstalling would delete the projects).
 
-Use: if a redesign test build (versionCode 27 to 37) is installed and must be undone, install this APK over it ("Update").
+Use: if a redesign test build (versionCode 27 to 39) is installed and must be undone, install this APK over it ("Update").
 Same package `com.jammi.studio`, same signing key → Android keeps all projects, recordings and settings.
 The redesign does not change the project JSON format, so projects saved by the redesign open here unchanged.
 
-A later redesign build must use versionCode 39 or higher so it can again install over this rollback.
+A later redesign build must use versionCode 41 or higher so it can again install over this rollback.
