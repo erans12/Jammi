@@ -23,8 +23,21 @@ final class Workflow {
         CountDownLatch done = new CountDownLatch(1);
         Throwable[] err = new Throwable[1];
         a.runOnUiThread(() -> { try { r.run(); } catch (Throwable t) { err[0] = t; } done.countDown(); });
-        if (!done.await(20, TimeUnit.SECONDS)) throw new IOException("UI thread blocked");
+        // main-thread stall evidence: an ANR kills the process when error dialogs are hidden, so the stack is logged here first
+        long start = SystemClock.elapsedRealtime(); int dumps = 0;
+        while (!done.await(500, TimeUnit.MILLISECONDS)) {
+            long waited = SystemClock.elapsedRealtime() - start;
+            if (waited >= 20000) throw new IOException("UI thread blocked");
+            if (waited >= 1500 + dumps * 2000L && dumps < 4) { dumps++; log("UI-STALL", "INFO", "main thread busy for " + waited + " ms in one UI action: " + mainStack()); }
+        }
+        if (dumps > 0) log("UI-STALL", "INFO", "main thread free again after " + (SystemClock.elapsedRealtime() - start) + " ms");
         if (err[0] != null) throw new IOException("UI action failed: " + err[0], err[0]);
+    }
+
+    static String mainStack() {
+        StringBuilder b = new StringBuilder();
+        for (StackTraceElement e : android.os.Looper.getMainLooper().getThread().getStackTrace()) { if (b.length() > 2500) break; b.append(e).append(" < "); }
+        return b.toString();
     }
 
     <T> T onUi(Callable<T> c) throws Exception {
@@ -111,6 +124,13 @@ final class Workflow {
         Thread.sleep(1500);
         log("D-01-project", onUi(() -> a.takes.size()) >= 3 ? "PASS" : "INFO", "opened " + file + " with " + onUi(() -> a.takes.size()) + " takes");
         shot("stage", false);
+        // 0.11 bold colour: the record key in its recording look and a pressed key (visual states only, nothing records)
+        ui(() -> { a.transportIcon(a.record, "stop"); a.play.setEnabled(false); });
+        shot("stage-recording-look", false);
+        ui(() -> { a.transportIcon(a.record, "record"); a.play.setEnabled(true); a.play.setPressed(true); });
+        Thread.sleep(300);
+        shot("stage-pressed", false);
+        ui(() -> a.play.setPressed(false));
         final android.content.SharedPreferences prefs = a.getPreferences(0);
         final java.util.Map<String, ?> before = new java.util.HashMap<>(prefs.getAll());
         String v0 = values();
