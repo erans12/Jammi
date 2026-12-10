@@ -43,7 +43,10 @@ run_mode() { # mode timeout-seconds
 run_mode e2e1 420
 run_mode e2e2 480
 run_mode legacy 1500
-# 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts
+# 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts.
+# A system app's ANR (design7 run: "Pixel Launcher isn't responding") left its dialog over every screenshot; ANRs are
+# still counted from logcat (APP-03), so the dialog is hidden and the launcher restarted before the screenshots.
+adb shell settings put global hide_error_dialogs 1; adb shell am force-stop com.google.android.apps.nexuslauncher 2>/dev/null; sleep 2
 run_mode design 300
 adb shell wm density 480; sleep 3; run_mode design360 300
 adb shell wm density 443; adb shell settings put system font_scale 1.3; sleep 3; run_mode design390 300
