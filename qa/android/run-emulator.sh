@@ -21,8 +21,19 @@ echo "=========== QA RESULTS ==========="; grep -o "QA|.*" $OUT/qa-log.txt
 grep -q "QA|DONE|" $OUT/qa-log.txt || echo "QA|DONE|FAIL|harness did not finish within 10 min"
 grep -A10 "FATAL EXCEPTION" $OUT/qa-log.txt | head -24
 # ---- Part 1b: real workflow (record, keep, overdub, preview, export), restart, 0.9.6 project ----
+# ANR reports Android filed during one mode (dropbox keeps the reason and every thread's stack, also when the process was killed)
+anr_count() { adb shell dumpsys dropbox --print data_app_anr 2>/dev/null | grep -c ' data_app_anr ('; }
+anr_report() { # mode entries-before
+  adb shell dumpsys dropbox --print data_app_anr 2>/dev/null | tr -d '\r' > $OUT/$1-anr.txt
+  awk -v skip="$2" '/ data_app_anr \(/{n++} n>skip' $OUT/$1-anr.txt > $OUT/$1-anr-new.txt
+  local c; c=$(grep -c ' data_app_anr (' $OUT/$1-anr-new.txt); echo "QA|ANR-$1|INFO|$c ANR report(s) filed during this mode"
+  [ "$c" -gt 0 ] || return 0
+  grep -E "^(Process|Subject|Foreground): " $OUT/$1-anr-new.txt | head -12 | sed "s/^/QA|ANR-$1|INFO|/"
+  awk '/^"main"/{f=1} f{print; if(++k>=30) exit}' $OUT/$1-anr-new.txt | sed "s/^/QA|ANR-$1-main|INFO|/"
+}
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
+  local A0; A0=$(anr_count)
   adb logcat -c
   adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W CCodec:W MediaCodec:W Codec2Client:W ActivityManager:W *:S > $OUT/$1-log.txt &
   local LC=$!
@@ -43,7 +54,9 @@ run_mode() { # mode timeout-seconds
     awk '/^"main"/,/^$/' $OUT/$1-stacks.txt | head -40 | sed "s/^/QA|HANG-$1-main|INFO|/"
     grep -E '^"(Jammi|GL|Stage|review|Compositor)' -A12 $OUT/$1-stacks.txt | head -60 | sed "s/^/QA|HANG-$1-thread|INFO|/"
     grep -E "CCodec|MediaCodec|Codec2|ANR in" $OUT/$1-log.txt | tail -20 | sed "s/^/QA|HANG-$1-log|INFO|/"
+    grep -A10 "ANR in" $OUT/$1-log.txt | grep ActivityManager | head -12 | sed "s/^/QA|HANG-$1-anr|INFO|/"
   fi
+  anr_report $1 "$A0"
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
   echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio health / calibration / input analysis ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"event":"(audio-health|underrun|buffer|aligned|summary|input-analysis|ceiling-detected|stage|mediastore|complete-shown|session-done)"' | cut -c1-500 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
