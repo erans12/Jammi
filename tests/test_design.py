@@ -46,19 +46,35 @@ check('stage=new FeatherStage(this);stage.setContentDescription(' in main,'stage
 check('chipBar.addView(versions,' in main and 'clips.addView(versions' not in main,'history icon pinned outside the scrolling take chips')
 check('root.addView(message,new LinearLayout.LayoutParams(-1,-2));' in main,'stage message line wraps its height (large fonts)')
 check('void rowButton(LinearLayout r,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);' in main,'row buttons wrap their label height')
-# 0.11 visual polish on design4 (owner, 2026-12-10): one colour family per function, secondary controls neutral,
-# key-like press, clear disabled/selected states, no gradients; layout untouched.
-for v in ['REC=0xffe0503c','PLAYC=0xff2f6cc9','MIXC=0xff6b54c9','TEMPOC=0xff9a5b00','OKC=0xff1b8159','FXC=0xffbf3f78']:check(v in main,'function colour missing: '+v)
+# 0.11 bold colour (owner, 2026-12-10): primary controls are SOLID function colours in their normal state, with white
+# or dark ink chosen by measured contrast; secondary controls neutral; key-like press; disabled/selected states; no gradients.
+cols={'REC':'ff453a','PLAYC':'3478f6','MIXC':'8957e5','TEMPOC':'f9bf36','OKC':'20b981','FXC':'ec4899'}
+for k,v in cols.items():check(k+'=0xff'+v in main,'owner colour missing: '+k+' #'+v)
+def lum(h):
+    c=[int(h[i:i+2],16)/255 for i in (0,2,4)];c=[x/12.92 if x<=.03928 else ((x+.055)/1.055)**2.4 for x in c];return .2126*c[0]+.7152*c[1]+.0722*c[2]
+def contrast(x,y):
+    x,y=lum(x),lum(y);return (max(x,y)+.05)/(min(x,y)+.05)
+ink=body(' int inkOn(int fill){')
+dark=[k for k in cols if 'fill=='+k+'||' in ink.split('return INK;')[0] or 'fill=='+k+')' in ink.split('return INK;')[0]]
+for k,v in cols.items():
+    c=contrast(v,'171719' if k in dark else 'ffffff')
+    check(c>=3.0,'ink on %s has contrast %.2f < 3:1'%(k,c))
+check(set(dark)=={'TEMPOC','OKC'},'dark ink exactly on tempo and keep (white < 3:1 there), got '+str(dark))
 check('tint(b,color);press(b);' in body(' Button button(String s,'),'every text button gets the press animation')
 check('press(b);' in body(' Button icon(String glyph,'),'every icon key gets the press animation')
 check(' GradientDrawable fillShape(' in main and '-android.R.attr.state_enabled' in body(' GradientDrawable fillShape(') and 'android.R.attr.state_selected' in body(' GradientDrawable fillShape('),'fills have disabled and selected states')
-check('record=icon("record","Record a take",BG,REC,' in main,'record key in coral')
-check('play=icon("play","Play all takes",PLAY_SOFT,PLAYC,' in main and 'icon("mix","Live mixer",MIX_SOFT,MIXC,' in main,'playback blue, mixer lavender')
-check('"✓  Keep · next layer",OKC,' in main and '"Apply scene",OKC,' in main,'keep / confirm in mint')
-check('countIn==seconds?TEMPO_FILL:BG' in main and 'if(fill==TEMPO_FILL)return TEMPO_DEEP;' in main,'selected tempo chips in warm amber with dark text')
-check('"Tempo",TEMPOC,this::metronomeSheet' in main and 'preset.equals(p[1])?FXC:BG' in main,'tempo amber, effects pink')
+# solid in the NORMAL state (not only when selected)
+for frag,what in [('record=icon("record","Record a take",BG,REC,','record key red'),('play=icon("play","Play all takes",PLAYC,0xffffffff,','stage play solid blue'),('icon("mix","Live mixer",MIXC,0xffffffff,','stage mixer solid purple'),
+                  ('"Tempo",TEMPOC,this::metronomeSheet','Tempo tool solid amber'),('icon("minus","Slower",TEMPOC,INK,','tempo minus solid amber'),('icon("plus","Faster",TEMPOC,INK,','tempo plus solid amber'),
+                  ('button("Tap tempo",TEMPOC,','Tap tempo solid amber'),('"▶  Play click",TEMPOC,null)','Play click solid amber'),('"✓  Keep · next layer",OKC,','Keep solid green'),('"Apply scene",OKC,','Apply scene solid green'),
+                  ('"▶  Listen together",()->{sheet.dismiss();reviewSession();}),PLAYC)','Listen together solid blue'),('"Play mix",PLAYC,0xffffffff,','mixer play bar solid blue'),('button("❚❚  Pause",PLAYC,','Preview pause solid blue'),
+                  ('button("Mix",MIXC,this::mixSheet)','Preview Mix solid purple'),('preset.equals(p[1])?FXC:BG','selected sound solid pink'),('shape(REC,20)','New jam solid red')]:
+    check(frag in main,'not solid: '+what)
+for pale in ['_SOFT','TEMPO_FILL']:check(pale not in main,'pale pastel fill still used: '+pale)
 check('"Scene layout","Scene",INK,' in main,'secondary tools stay neutral')
-for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main,'no gradients: '+g)
+jam=(root/'src/com/jammi/studio/JamIcon.java').read_text()
+check('p.setColor(ink);p.setAlpha(a);c.drawCircle(cx,cy,r,p);' in jam,'record key is a solid disc')
+for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main and g not in jam,'no gradients: '+g)
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')

@@ -111,6 +111,13 @@ final class Workflow {
         Thread.sleep(1500);
         log("D-01-project", onUi(() -> a.takes.size()) >= 3 ? "PASS" : "INFO", "opened " + file + " with " + onUi(() -> a.takes.size()) + " takes");
         shot("stage", false);
+        // 0.11 bold colour: the record key in its recording look and a pressed key (visual states only, nothing records)
+        ui(() -> { a.transportIcon(a.record, "stop"); a.play.setEnabled(false); });
+        shot("stage-recording-look", false);
+        ui(() -> { a.transportIcon(a.record, "record"); a.play.setEnabled(true); a.play.setPressed(true); });
+        Thread.sleep(300);
+        shot("stage-pressed", false);
+        ui(() -> a.play.setPressed(false));
         final android.content.SharedPreferences prefs = a.getPreferences(0);
         final java.util.Map<String, ?> before = new java.util.HashMap<>(prefs.getAll());
         String v0 = values();
