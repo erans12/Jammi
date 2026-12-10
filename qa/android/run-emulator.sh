@@ -24,7 +24,7 @@ grep -A10 "FATAL EXCEPTION" $OUT/qa-log.txt | head -24
 run_mode() { # mode timeout-seconds
   adb shell am force-stop com.jammi.qa; sleep 1
   adb logcat -c
-  adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W *:S > $OUT/$1-log.txt &
+  adb logcat -v time JammiQA:I JammiDiag:I AndroidRuntime:E AudioFlinger:W AudioTrack:W AudioRecord:W AudioSystem:W audio_hw_generic:W APM_AudioPolicyManager:W CCodec:W MediaCodec:W Codec2Client:W ActivityManager:W *:S > $OUT/$1-log.txt &
   local LC=$!
   adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity --es mode $1 >/dev/null
   local shots=0
@@ -36,7 +36,14 @@ run_mode() { # mode timeout-seconds
   done
   sleep 1; kill $LC 2>/dev/null
   echo "=========== $1 ==========="; grep -o "QA|.*" $OUT/$1-log.txt | grep -v "|SHOT|"
-  grep -q "E2E-DONE-$1" $OUT/$1-log.txt || echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
+  if ! grep -q "E2E-DONE-$1" $OUT/$1-log.txt; then echo "QA|E2E-DONE-$1|FAIL|did not finish in $2 s"
+    # evidence for a hang: Java stacks of the harness process (main and Jammi threads) and the codec / ANR lines
+    P=$(adb shell pidof com.jammi.qa | tr -d '\r'); adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
+    [ -n "$P" ] && adb shell debuggerd -j $P > $OUT/$1-stacks.txt 2>&1
+    awk '/^"main"/,/^$/' $OUT/$1-stacks.txt | head -40 | sed "s/^/QA|HANG-$1-main|INFO|/"
+    grep -E '^"(Jammi|GL|Stage|review|Compositor)' -A12 $OUT/$1-stacks.txt | head -60 | sed "s/^/QA|HANG-$1-thread|INFO|/"
+    grep -E "CCodec|MediaCodec|Codec2|ANR in" $OUT/$1-log.txt | tail -20 | sed "s/^/QA|HANG-$1-log|INFO|/"
+  fi
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
   echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio health / calibration / input analysis ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"event":"(audio-health|underrun|buffer|aligned|summary|input-analysis|ceiling-detected|stage|mediastore|complete-shown|session-done)"' | cut -c1-500 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
@@ -45,8 +52,9 @@ run_mode e2e2 480
 run_mode legacy 1500
 # 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts.
 # A system app's ANR (design7 run: "Pixel Launcher isn't responding") left its dialog over every screenshot; ANRs are
-# still counted from logcat (APP-03), so the dialog is hidden and the launcher restarted before the screenshots.
-adb shell settings put global hide_error_dialogs 1; adb shell am force-stop com.google.android.apps.nexuslauncher 2>/dev/null; sleep 2
+# still counted from logcat (APP-03), so error dialogs are hidden before the screenshots. (Restarting the launcher as well
+# coincided with Preview hanging after its first decoder in two runs; it is not done.)
+adb shell settings put global hide_error_dialogs 1; sleep 1
 run_mode design 300
 adb shell wm density 480; sleep 3; run_mode design360 300
 adb shell wm density 443; adb shell settings put system font_scale 1.3; sleep 3; run_mode design390 300
