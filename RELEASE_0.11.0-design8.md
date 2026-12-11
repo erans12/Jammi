@@ -64,7 +64,14 @@ icons need at least 3:1, and labels need 4.5:1 or the better of white and dark.
 
 ## Verified (how)
 * JVM: 25/25 tests and the numeric gate 25 PASS / 0 FAIL, locally and in the signed CI build 33.
-* Emulator API 34: see `docs/QA_HISTORY.md` (design8 table). Every run is listed, including the failing ones.
+* Emulator API 34, design8b, four runs: 48795659974 and 48799789684 **103 PASS / 0 FAIL**. Runs 48795598497 (102/1) and 48799726535 (101/2)
+  each had one ANR in the monkey part: the app closes the camera on the main thread in `onPause` (stack in the job log), and
+  that takes ~5 s on the emulator. Run 48799726535 also failed the synthetic `CAP-03` encoder flash check under host load 8.1.
+  Neither involves UI code (camera lifecycle unchanged since 0.10.1, capture code since 0.9.8). Every run, design8's
+  included, is in `docs/QA_HISTORY.md`.
+* In every design8b run: `D-07` camera image 1080×1920 = 100 % at 411/360/390 dp, `D-08` disabled keys dark, `D-02`
+  (sheets change no values), `D-03` (≥ 48 dp), `D-04` (labels), the recording/preview/export end-to-end checks (1080×1920
+  export, both takes in their slots, preview equals export), the 0.9.6 project and the 4-take Preview.
 * Install-over with the release-signed APKs: 39 → 43 → 44 (design7 → design8b → rollback9). The emulator checked that a
   1 MB recording keeps its md5, that the project file remains, that `firstInstallTime` is unchanged and that the app
   starts (two runs).
