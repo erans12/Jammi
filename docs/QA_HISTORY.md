@@ -252,3 +252,21 @@ Intermittent e2e checks (3 of 16 runs since design3: 48387835628 #1, 48670712843
 video late (lead take 1 −1752 ms; take 2 −3921 / −238 ms; normally +1.8…+3.7 s), the export slot check at 1.5 s and/or the Preview Pause check fail (one
 lagging software decoder keeps catching up for 1.2 s after Pause). Preview/compositor/camera code is unchanged since 0.10.1; not
 seen on the phone so far, not verified there either.
+
+### 0.11 camera-first stage (design8 / design8b, branch `claude/redesign-minimal`)
+design8 = versionCode 41 (`v0.11.0-design8-build31`, commit 51e5ad7); design8b = versionCode 43 (`v0.11.0-design8b-build33`, commit 5d71ca4:
+design8 plus dark disabled keys over the camera). Every run is listed, failing ones included. App code is identical within each group.
+
+| Run | Build | Result |
+|---|---|---|
+| 48789628644 | design8 | **100 PASS, 0 FAIL**, 0 crashes, 0 ANRs; `D-07` camera image 1080×1920 = 100 % of the window at 411 / 360 / 390 dp (font 1.3), 9:16 exact; install-over 39→41→42 PASS |
+| 48789682704 | design8 | 89 / 5: every e2e export of one take-2 file failed with "Decoder stalled: Take 2" in `SessionExport.Clip.advance` (camera and overlay released first, as logged; legacy and 4-take exports PASS). `SessionExport` is unchanged since 0.10.1; same symptom as design5 run 48600337276 #1 (emulator software decoder) |
+| 48793891929 | design8 | no result: the ECJ download returned HTTP 429 at setup |
+| 48795598497 | design8b | 102 / 1: `APP-03` one ANR in the monkey part ("Waited 5001ms for FocusEvent"); `D-07` 100 % ×3, `D-08` 0 of 5 disabled keys light ×3 (fill 73/73/75 over grey 128); install-over 39→43→44 PASS |
+| 48795659974 | design8b | **103 PASS, 0 FAIL**, 0 crashes, 0 ANRs |
+| 48799726535 | design8b + ANR evidence in the job log | 101 / 2: `APP-03` monkey ANR, main thread in `CameraDeviceImpl.close()` ← `VideoCapture.close()` ← `closeCamera()` ← `stopAll()` ← `onPause()` (pause → resume took 5.2 s after "Share diagnostics" opened the chooser); `CAP-03-flash-time` FAIL in the synthetic encoder test: the 100 ms white flash was not found in the file (largest frame gap 170 ms, host load 8.1; expected value −96.7 s because `nanoTime` and `elapsedRealtime` had diverged); capture code unchanged since 0.9.8, first time seen |
+| 48799789684 | design8b + ANR evidence | **103 PASS, 0 FAIL**, 0 crashes, 0 ANRs |
+
+The monkey ANRs (2 of 4 design8b runs) have the documented emulator cause: the app closes the camera on the main thread in `onPause`, and
+the emulator's `CameraDevice.close()` takes ~5 s, so a pending input event times out. Camera lifecycle code is unchanged since 0.10.1;
+moving the close off the main thread is an engine change that needs the owner's approval. How long the close takes on the Redmi is not measured.
