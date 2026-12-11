@@ -227,3 +227,28 @@ host is not reachable from every reviewer's network.
 | 48600337276 #1 | design5 (35) | design D-02/03/04 PASS at 411/360/390 dp, install-over PASS; E2E-08/11 export FAIL "Decoder stalled: Take 2" (camera and overlay released before the export, as logged; legacy and 4-take exports PASS) |
 | 48600337276 #2 | design5 (35), same commit | **94 PASS, 0 FAIL**, export PASS → run #1 was the emulator's software decoder (same symptom as 0.10 runs 4/10) |
 | 48606615370 | design6 (37) | **94 PASS, 0 FAIL**, 0 crashes, 0 ANRs; install-over 26→37→38 PASS |
+
+### 0.11 bold solid colours (design7, versionCode 39, release `v0.11.0-design7-build29`; app code identical in every run below)
+| Run | Harness | Result |
+|---|---|---|
+| 48645632562 | design6 harness | **91 PASS, 0 FAIL**, 0 crashes, 0 ANRs; every screenshot covered by "Pixel Launcher isn't responding" (a system ANR from an earlier part) |
+| 48650282063 #1, #2 | + `hide_error_dialogs`, launcher restart | 92 PASS / 1 FAIL each: `E2E-DONE-design` did not finish (process gone after Preview opened, no stack) |
+| 48660184506 | launcher restart removed, hang evidence | 92 / 1: design390 stopped; logcat `ANR in com.jammi.qa` 1.6 s after Preview opened |
+| 48665653122 | + main-thread watchdog, ANR reports | 92 / 1 (design360). ANR reason `Input dispatching timed out … Waited 5004ms for FocusEvent(hasFocus=true)`; main thread in `CameraDeviceImpl.close()` ← `VideoCapture.close()` ← `closeCamera()` ← `reviewSession()` for 5.4–5.5 s |
+| 48665658793 | **control: design6 UI**, same harness | 92 / 1 (design390), same ANR reason and stack → not caused by the colour change |
+| 48670712843 | + wait for window focus before Preview | 70 / 2 (e2e1: take 2 video started 3.9 s after its audio, see below); design modes finished, 0 ANRs, but D-05 focus=false and the launcher dialog was on every screenshot again |
+| 48675421418 | + focus logging | **91 PASS, 0 FAIL**; the launcher's ANR dialog (from before the design modes) held focus all along, so the harness never had focus |
+| 48679531587 | + close a leftover system error dialog | 90 / 4: design modes clean (launcher dialog found and closed, D-05 focus=true ×3, 0 ANRs); e2e Pause/export slot checks FAIL with take 2's video starting 238 ms late, see below |
+| 48679536167 | same commit | **97 PASS, 0 FAIL**, 0 crashes, 0 ANRs; D-05 focus=true and 0 ANRs at 411/360/390 dp; clean screenshots incl. Preview; install-over 26→39→40 PASS |
+
+Root cause of the design-mode stops: Preview closes the camera on the main thread; on the emulator `CameraDevice.close()` blocks
+~5.3–5.5 s in `ICameraDeviceUser.disconnect` (`D-06-preview-open`, every run since design4, unchanged camera code). If a sheet was
+dismissed just before, the FocusEvent for the stage window waited > 5 s → input ANR; with `hide_error_dialogs` Android kills an app
+with an ANR instead of asking, so the mode never finished. Whether it happened depended on which window had focus (a lingering
+launcher ANR dialog hid the race). Harness fixes: wait for the window's focus before Preview (D-05, guarded in `tests/test_design.py`),
+close a lingering system error dialog before each design mode, apply the hidden-dialog setting at once (configuration change).
+
+Intermittent e2e checks (3 of 16 runs since design3: 48387835628 #1, 48670712843, 48679531587): when the fake camera starts a take's
+video late (lead take 1 −1752 ms; take 2 −3921 / −238 ms; normally +1.8…+3.7 s), the export slot check at 1.5 s and/or the Preview Pause check fail (one
+lagging software decoder keeps catching up for 1.2 s after Pause). Preview/compositor/camera code is unchanged since 0.10.1; not
+seen on the phone so far, not verified there either.

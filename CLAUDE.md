@@ -140,6 +140,10 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
 - **Preview clock:** monotonic within one playback (`TransportTiming.Steady`). The AudioTrack can report a lower
   position after the wall-clock stall fallback ran ahead; each backward step seeks every decoder.
 - **Emulator clipboard:** the host clipboard bridge refuses clips over ~48 KB; the Copy read-back is INFO there.
+- **Emulator harness ANRs (0.11):** Preview closes the camera on the main thread; the emulator's `CameraDevice.close()` takes
+  ~5.4 s. A FocusEvent pending from a just-dismissed sheet then becomes an input ANR, and with `hide_error_dialogs` Android kills
+  the ANR'd app instead of asking. Wait for `hasWindowFocus()` before Preview (D-05). A system ANR dialog shown earlier in the run
+  stays up and holds focus; `mCurrentFocus` does not name it, so search `dumpsys window windows` (`clear_sys_dialogs`).
 - **Headphone monitoring is gain-staged like the export** (0.10.1): the export lowers the summed mix to −14 LUFS before its
   limiter; monitoring once fed the raw sum of 3+ takes straight into its limiter (THD+N −12…−23 dB, heard as distortion while
   overdubbing although the export sounded clean). `MonitorMix.backingTrim` + `tests/test_monitor_mix.py` guard this.

@@ -25,11 +25,24 @@ solid so the choice stays readable. Secondary controls (Scene, Sync, Mic, header
 ## Verified (how)
 * 24/24 JVM tests and the numeric gate 25 PASS / 0 FAIL. `tests/test_design.py`: the six colours, solid normal state of
   16 primary controls, no pastel fills, ink contrast ≥ 3:1 computed from the colours; 20 of these guards fail on design6.
-* Emulator API 34 run 48645632562: **91 PASS, 0 FAIL**, 0 crashes, 0 ANRs (the 3 clipboard read-backs were INFO:
-  the emulator refuses clips > 48 KB) — recording/preview/export E2E, legacy, 4 takes, D-02/03/04 at 411/360/390 dp,
-  install-over 26→39→40. Its screenshots were covered by a system dialog ("Pixel Launcher isn't responding"), so the QA
-  script now hides system error dialogs before the screenshots (ANRs are still counted from logcat).
-* Run 48650282063: clean screenshots; see `docs/QA_HISTORY.md` for the default-width design mode result.
+* Emulator API 34, final run **48679536167: 97 PASS, 0 FAIL**, 0 crashes, 0 ANRs — recording/preview/export E2E, legacy
+  0.9.6 project, 4 takes, D-02 (sheets change no values), D-03 (48 dp), D-04 (labels), D-05 at 411/360/390 dp (font 1.3),
+  install-over 26→39→40 (recordings md5, project file and firstInstallTime kept). Clean screenshots of every surface incl. Preview.
+* App source (`src`, `res`, manifest) is identical to the signed build29 (commit 1dc7583) in every run; only the QA harness changed (`docs/QA_HISTORY.md`, design7 table).
+* Design-mode stops in earlier runs: root cause found and fixed **in the harness**. Preview closes the camera on the main thread and
+  the emulator's `CameraDevice.close()` takes ~5.3–5.5 s; a FocusEvent pending from the just-dismissed sheet then timed out (input
+  ANR) and, with error dialogs hidden, Android killed the harness. A control run with the design6 UI stopped the same way.
+  The harness now waits for the window's focus before Preview (guarded in `tests/test_design.py`, fails without the fix) and
+  closes a lingering system ANR dialog ("Pixel Launcher isn't responding") before the screenshots.
+* Run 48679531587 (same commit): 90 PASS / 4 FAIL — e2e Preview Pause and export slot checks when the fake camera started take 2's
+  video late; the same class as design3 run #1 (engine code unchanged since 0.10.1). Design modes clean there too.
+
+* Test change to disclose: in `tests/test_regressions.py` the brightness-control guard now asserts that
+  `cameraLookRows(` is called exactly once inside `sceneSheet()` (the redesign moved it into the Scene sheet's Custom part with
+  another container variable) instead of matching the literal `cameraLookRows(box);` anywhere.
 
 ## Not verified on the phone
+* How long opening Preview blocks the screen on the Redmi (emulator: ~5.3 s in `CameraDevice.close()` on the main thread; a phone
+  camera usually closes much faster). If it is slow there too, moving the camera close off the main thread is an engine change
+  for the owner to approve.
 * The colours, press feel and record key on the Redmi screen and in daylight.
