@@ -2,7 +2,7 @@ package com.jammi.studio;
 import android.content.Context;import android.graphics.*;import android.widget.Button;
 /** Small, consistent vector controls: no emoji or font-dependent symbols. */
 final class JamIcon extends Button {
- String icon;final Paint p=new Paint(3);int ink;String caption="";boolean ring;/* ring: the record control - a solid red key with a white ring; while recording a white rounded stop square */
+ String icon;final Paint p=new Paint(3);int ink,captionInk;String caption="";boolean ring;/* ring: the record control - a solid red key with a white ring; while recording a white rounded stop square */
  JamIcon(Context c,String icon,String label,int ink){super(c);this.icon=icon;this.ink=ink;setText("");setContentDescription(label);setTooltipText(label);setMinWidth(0);setMinimumWidth(0);setPadding(0,0,0,0);}
  void glyph(String value){icon=value;invalidate();}
  void line(Canvas c,float a,float b,float x,float y){c.drawLine(a,b,x,y,p);}
@@ -32,5 +32,5 @@ final class JamIcon extends Button {
  case "close":line(c,6,6,18,18);line(c,18,6,6,18);break;
  case "wave":for(int i=0;i<7;i++){float h=new float[]{4,9,6,18,12,7,3}[i];line(c,3+i*3,12-h/2,3+i*3,12+h/2);}break;
  }
- c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
+ c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);if(captionInk!=0){p.setColor(captionInk);p.setAlpha(isEnabled()?255:85);}p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
 }

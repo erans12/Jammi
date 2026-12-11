@@ -128,6 +128,25 @@ final class Workflow {
         focus("stage open");
         log("D-01-project", onUi(() -> a.takes.size()) >= 3 ? "PASS" : "INFO", "opened " + file + " with " + onUi(() -> a.takes.size()) + " takes");
         shot("stage", false);
+        // design8 (owner brief): measure the CAMERA IMAGE, not its container - the preview TextureView's transform maps the camera
+        // buffer onto the screen; >= 95 % of the window width where a complete 9:16 frame fits, aspect 9:16, nothing outside the stage
+        String geo = onUi(() -> {
+            android.view.TextureView tv = null;
+            for (int i = 0; i < a.stage.getChildCount(); i++) if (a.stage.getChildAt(i) instanceof android.view.TextureView && tv == null) tv = (android.view.TextureView) a.stage.getChildAt(i);
+            if (tv == null) return "no camera view";
+            android.graphics.RectF r = new android.graphics.RectF(0, 0, tv.getWidth(), tv.getHeight()); tv.getTransform(null).mapRect(r);
+            int[] at = new int[2]; tv.getLocationInWindow(at);
+            android.view.View area = (android.view.View) ((android.view.View) a.stage.getParent()).getParent();
+            int win = a.getWindow().getDecorView().getWidth();
+            return Math.round(r.width()) + " " + Math.round(r.height()) + " " + Math.round(at[0] + r.left) + " " + Math.round(at[1] + r.top) + " " + win + " " + area.getWidth() + " " + area.getHeight() + " " + a.stage.getWidth() + " " + a.stage.getHeight();
+        });
+        if (geo.startsWith("no")) log("D-07-camera-image-width", "FAIL", geo);
+        else {
+            String[] g = geo.split(" "); int iw = Integer.parseInt(g[0]), ih = Integer.parseInt(g[1]), ix = Integer.parseInt(g[2]), win = Integer.parseInt(g[4]), aw = Integer.parseInt(g[5]), ah = Integer.parseInt(g[6]);
+            boolean feasible = Math.round(aw * 16f / 9) <= ah;
+            boolean wide = iw >= Math.round(win * .95f), aspect = Math.abs(iw * 16L - ih * 9L) <= 32, inside = iw <= Integer.parseInt(g[7]) + 1 && ih <= Integer.parseInt(g[8]) + 1 && ix >= -1;
+            log("D-07-camera-image-width", aspect && inside && (wide || !feasible) ? "PASS" : "FAIL", "camera image " + iw + "x" + ih + " px at x=" + ix + " = " + Math.round(1000.0 * iw / win) / 10.0 + "% of the " + win + " px window (aspect " + (ih == 0 ? "?" : String.format(java.util.Locale.US, "%.4f", iw / (double) ih)) + ", 9:16 = 0.5625); stage " + g[7] + "x" + g[8] + " in an area of " + aw + "x" + ah + (feasible ? "" : " - a complete full-width 9:16 frame does not fit this area: limited by height"));
+        }
         // 0.11 bold colour: the record key in its recording look and a pressed key (visual states only, nothing records)
         ui(() -> { a.transportIcon(a.record, "stop"); a.play.setEnabled(false); });
         shot("stage-recording-look", false);

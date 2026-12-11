@@ -38,28 +38,26 @@ check('getDecorView().getWindowInsetsController()' in oc and 'catch(RuntimeExcep
 # design2 emulator audit (D-03/D-04): setSingleLine() resets TextView.setMinHeight, setBackground() after setPadding()
 # replaces the padding with the drawable's, and the stage had no label.
 check('name.setSingleLine();name.setMinimumHeight(dp(48));' in main,'session name keeps a 48 dp View minimum after setSingleLine')
-bp=main[main.index('bpmPill=text('):main.index('stageWrap.addView(bpmPill')]
+end=main.find('chipBar.addView(bpmPill');check(end>0,'BPM pill sits in the top strip with the takes (design8)');bp=main[main.index('bpmPill=text('):end if end>0 else len(main)]
 check(bp.index('bpmPill.setBackground(')<bp.index('bpmPill.setPadding(') and 'bpmPill.setMinimumHeight(dp(48))' in bp,'BPM pill padding set after its background, 48 dp minimum')
 check('stage=new FeatherStage(this);stage.setContentDescription(' in main,'stage has an accessibility label')
 # design3 screenshots at 360 dp / 390 dp + font 1.3: history icon scrolled off, message drawn over the record button,
 # two-line row buttons clipped by a fixed height.
 check('chipBar.addView(versions,' in main and 'clips.addView(versions' not in main,'history icon pinned outside the scrolling take chips')
-check('root.addView(message,new LinearLayout.LayoutParams(-1,-2));' in main,'stage message line wraps its height (large fonts)')
+check('LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(-2,-2);' in main and 'dock.addView(message,ml);' in main,'stage message line wraps its height (large fonts)')
 check('void rowButton(LinearLayout r,Button b){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);' in main,'row buttons wrap their label height')
 # 0.11 bold colour (owner, 2026-12-10): primary controls are SOLID function colours in their normal state, with white
 # or dark ink chosen by measured contrast; secondary controls neutral; key-like press; disabled/selected states; no gradients.
-cols={'REC':'ff453a','PLAYC':'3478f6','MIXC':'8957e5','TEMPOC':'f9bf36','OKC':'20b981','FXC':'ec4899'}
+cols={'REC':'ff453a','PLAYC':'3478f6','MIXC':'8957e5','TEMPOC':'f9bf36','OKC':'20b981','FXC':'ec4899','SCENEC':'0891b2','SYNCC':'f97316','MICC':'ec4899'}
 for k,v in cols.items():check(k+'=0xff'+v in main,'owner colour missing: '+k+' #'+v)
 def lum(h):
     c=[int(h[i:i+2],16)/255 for i in (0,2,4)];c=[x/12.92 if x<=.03928 else ((x+.055)/1.055)**2.4 for x in c];return .2126*c[0]+.7152*c[1]+.0722*c[2]
 def contrast(x,y):
     x,y=lum(x),lum(y);return (max(x,y)+.05)/(min(x,y)+.05)
-ink=body(' int inkOn(int fill){')
-dark=[k for k in cols if 'fill=='+k+'||' in ink.split('return INK;')[0] or 'fill=='+k+')' in ink.split('return INK;')[0]]
-for k,v in cols.items():
-    c=contrast(v,'171719' if k in dark else 'ffffff')
-    check(c>=3.0,'ink on %s has contrast %.2f < 3:1'%(k,c))
-check(set(dark)=={'TEMPOC','OKC'},'dark ink exactly on tempo and keep (white < 3:1 there), got '+str(dark))
+# design8: foregrounds by measured contrast (Ink, measured per colour in tests/test_camera_stage.py): icons >= 3:1, labels >= 4.5:1
+check('return solid(fill)?Ink.icon(fill):INK;' in main and 'return solid(fill)?Ink.text(fill):INK;' in main,'icon and label ink come from the measured contrast')
+check(',ink=textOn(fill);' in body(' void tint(Button b,int color){'),'text buttons use the label ink')
+check('b.captionInk=color==INK?INK:textOn(color);' in main and 'if(captionInk!=0){p.setColor(captionInk);' in (root/'src/com/jammi/studio/JamIcon.java').read_text(),'tool captions use the label ink, icons the icon ink')
 check('tint(b,color);press(b);' in body(' Button button(String s,'),'every text button gets the press animation')
 check('press(b);' in body(' Button icon(String glyph,'),'every icon key gets the press animation')
 check(' GradientDrawable fillShape(' in main and '-android.R.attr.state_enabled' in body(' GradientDrawable fillShape(') and 'android.R.attr.state_selected' in body(' GradientDrawable fillShape('),'fills have disabled and selected states')
@@ -71,7 +69,16 @@ for frag,what in [('record=icon("record","Record a take",BG,REC,','record key re
                   ('button("Mix",MIXC,this::mixSheet)','Preview Mix solid purple'),('preset.equals(p[1])?FXC:BG','selected sound solid pink'),('shape(REC,20)','New jam solid red')]:
     check(frag in main,'not solid: '+what)
 for pale in ['_SOFT','TEMPO_FILL']:check(pale not in main,'pale pastel fill still used: '+pale)
-check('"Scene layout","Scene",INK,' in main,'secondary tools stay neutral')
+for frag,what in [('"Scene layout","Scene",SCENEC,','Scene tool solid turquoise'),('"Sync",SYNCC,this::syncSheet','Sync tool solid orange'),('"Phone",MICC,this::microphoneSheet','Mic tool solid pink')]:check(frag in main,'not solid: '+what)
+# design8 camera-first stage (owner brief, 2026-12-11): the largest complete 9:16 frame, full width when the height allows;
+# header, take strip and transport on its edges; no side padding on the record page; bars follow the dark page
+check('placeStage(View.MeasureSpec.getSize(ws),View.MeasureSpec.getSize(hs),stageWrap,chipBar);' in main and 'int[] f=StageFrame.place(w,h,head);' in main,'stage sized by StageFrame (full-width 9:16)')
+check('root.addView(stageWrap,new LinearLayout.LayoutParams(-1,0,1))' not in main,'no stretched letterboxing container for the stage')
+check('final int side=cam?0:dp(18);' in main and 'v.setPadding(cam?bars.left:side,' in main,'record page: no side padding, system insets only')
+check(all(x in main for x in ['area.addView(header,','area.addView(chipBar,','area.addView(dock,','dock.addView(transport);','dock.addView(footer);']),'header, take strip and transport overlay the stage edges')
+check('int z=v==record?72:56;' in main,'record key 72 dp, play and mixer 56 dp')
+check('systemBars(!cam);' in main and body(' void systemBars(boolean light){').count('catch(RuntimeException e){Diag.log("ui","system-bars"')==1,'light bar icons over the camera page, guarded')
+check('Diag.log("ui","stage-frame",' in main,'real phone stage geometry is logged for the diagnostics')
 jam=(root/'src/com/jammi/studio/JamIcon.java').read_text()
 check('p.setColor(ink);p.setAlpha(a);c.drawCircle(cx,cy,r,p);' in jam,'record key is a solid disc')
 for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:check(g not in main and g not in jam,'no gradients: '+g)
