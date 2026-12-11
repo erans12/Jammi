@@ -87,6 +87,12 @@ for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:che
 wf=(root/'qa/android/Workflow.java').read_text();dz=wf[wf.index('    void design() throws Exception {'):wf.index('    void phase1()')]
 check('a.hasWindowFocus()' in dz and dz.index('a.hasWindowFocus()')<dz.index('a.reviewSession()'),'design mode waits for window focus before opening Preview')
 check('mainStack()' in wf and 'UI-STALL' in wf,'harness logs the main-thread stack when a UI action stalls')
+# design8b: while recording the keys over the camera are disabled; they turn dark glass with dim white ink, never the light grey of the light pages
+scr=main[main.index(' void screen(){'):main.index(' LinearLayout openSheet(')]
+check('camKeys?GLASS:DISABLED_FILL' in main and 'if(camKeys)b.offInk=0x99ffffff;' in main,'camera-stage keys get a dark disabled fill and a white disabled ink')
+check('camKeys=cam;' in scr and scr.rstrip().endswith('}camKeys=false;lock();\n }') and main.count('camKeys=')==2,'camera key style is on only while screen() builds the camera page')
+check(jam.count('if(!isEnabled()&&offInk!=0)p.setColor(offInk);')==2,'JamIcon draws icon and caption with the disabled ink')
+check('"D-08-camera-disabled-keys"' in dz and 'a.editControls' in dz,'QA measures the disabled key fills over the camera')
 build=(root/'build.sh').read_text()
 for t in sorted((root/'tests').glob('test_*.py')):check(('python3 tests/%s "$ECJ_JAR"'%t.name) in build,'the signed build runs '+t.name)
 if fails:

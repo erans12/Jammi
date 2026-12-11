@@ -148,8 +148,17 @@ final class Workflow {
             log("D-07-camera-image-width", aspect && inside && (wide || !feasible) ? "PASS" : "FAIL", "camera image " + iw + "x" + ih + " px at x=" + ix + " = " + Math.round(1000.0 * iw / win) / 10.0 + "% of the " + win + " px window (aspect " + (ih == 0 ? "?" : String.format(java.util.Locale.US, "%.4f", iw / (double) ih)) + ", 9:16 = 0.5625); stage " + g[7] + "x" + g[8] + " in an area of " + aw + "x" + ah + (feasible ? "" : " - a complete full-width 9:16 frame does not fit this area: limited by height"));
         }
         // 0.11 bold colour: the record key in its recording look and a pressed key (visual states only, nothing records)
-        ui(() -> { a.transportIcon(a.record, "stop"); a.play.setEnabled(false); });
+        // design8: while recording the other keys are disabled; over the camera they must turn dark glass, not the light grey of the light pages
+        final java.util.Map<android.view.View, Boolean> was = onUi(() -> { java.util.Map<android.view.View, Boolean> st = new java.util.HashMap<>(); for (android.view.View v : a.editControls) st.put(v, v.isEnabled()); return st; });
+        ui(() -> { a.transportIcon(a.record, "stop"); a.play.setEnabled(false); for (android.view.View v : a.editControls) v.setEnabled(false); });
+        Thread.sleep(300);
+        String keys = onUi(() -> { StringBuilder d = new StringBuilder(); int light = 0, n = 0; java.util.List<android.view.View> l = new ArrayList<>(); l.add(a.play); for (android.view.View v : a.editControls) if (v instanceof JamIcon && !((JamIcon) v).caption.isEmpty()) l.add(v);
+            for (android.view.View v : l) { int[] c = keyFill(v); double y = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; n++; if (y >= 110) light++; d.append(v == a.play ? "play" : ((JamIcon) v).caption).append(' ').append(QaActivity.rgb(c)).append("; "); }
+            return light + " " + n + " " + d; });
+        String[] kk = keys.split(" ", 3);
+        log("D-08-camera-disabled-keys", kk[0].equals("0") && Integer.parseInt(kk[1]) >= 5 ? "PASS" : "FAIL", kk[0] + " of " + kk[1] + " disabled keys over the camera are light (fill sampled over mid grey 128, light = luma >= 110): " + kk[2]);
         shot("stage-recording-look", false);
+        ui(() -> { for (java.util.Map.Entry<android.view.View, Boolean> e : was.entrySet()) e.getKey().setEnabled(e.getValue()); });
         ui(() -> { a.transportIcon(a.record, "record"); a.play.setEnabled(true); a.play.setPressed(true); });
         Thread.sleep(300);
         shot("stage-pressed", false);
@@ -342,6 +351,14 @@ final class Workflow {
         StageCompositor c = a.stageCompositor;
         if (c != null) return c.view;
         return a.sessionVisuals != null && a.sessionVisuals.views.size() > 0 ? a.sessionVisuals.views.get(0) : null;
+    }
+
+    /** design8: a key's fill colour, drawn over mid grey and sampled beside its glyph (left tenth, middle height). */
+    static int[] keyFill(android.view.View v) {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(Math.max(1, v.getWidth()), Math.max(1, v.getHeight()), android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b); c.drawColor(0xff808080); v.draw(c);
+        int px = b.getPixel(Math.max(1, v.getWidth() / 10), v.getHeight() / 2); b.recycle();
+        return new int[]{(px >> 16) & 255, (px >> 8) & 255, px & 255};
     }
 
     List<android.app.Dialog> openDialogs() { List<android.app.Dialog> l = new ArrayList<>(); if (a.reviewDialog != null) l.add(a.reviewDialog); return l; }

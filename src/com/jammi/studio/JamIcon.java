@@ -2,12 +2,12 @@ package com.jammi.studio;
 import android.content.Context;import android.graphics.*;import android.widget.Button;
 /** Small, consistent vector controls: no emoji or font-dependent symbols. */
 final class JamIcon extends Button {
- String icon;final Paint p=new Paint(3);int ink,captionInk;String caption="";boolean ring;/* ring: the record control - a solid red key with a white ring; while recording a white rounded stop square */
+ String icon;final Paint p=new Paint(3);int ink,captionInk,offInk;String caption="";boolean ring;/* ring: the record control - a solid red key with a white ring; while recording a white rounded stop square */
  JamIcon(Context c,String icon,String label,int ink){super(c);this.icon=icon;this.ink=ink;setText("");setContentDescription(label);setTooltipText(label);setMinWidth(0);setMinimumWidth(0);setPadding(0,0,0,0);}
  void glyph(String value){icon=value;invalidate();}
  void line(Canvas c,float a,float b,float x,float y){c.drawLine(a,b,x,y,p);}
  void path(Canvas c,float... xy){Path q=new Path();q.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)q.lineTo(xy[i],xy[i+1]);c.drawPath(q,p);}
- @Override protected void onDraw(Canvas c){super.onDraw(c);float d=getResources().getDisplayMetrics().density;if(ring&&(icon.equals("record")||icon.equals("stop"))){float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())/2f-2*d;int a=isEnabled()?255:90;p.setStyle(Paint.Style.FILL);p.setColor(ink);p.setAlpha(a);c.drawCircle(cx,cy,r,p);p.setColor(0xffffffff);p.setAlpha(a);if(icon.equals("record")){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3*d);c.drawCircle(cx,cy,r-7.5f*d,p);}else{float h=r*.36f;c.drawRoundRect(cx-h,cy-h,cx+h,cy+h,5*d,5*d,p);}return;}float size=icon.equals("record")?36:25;float s=size*d/24;c.save();c.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2-(caption.isEmpty()?0:7*d));c.scale(s,s);p.setColor(ink);p.setAlpha(isEnabled()?255:85);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+ @Override protected void onDraw(Canvas c){super.onDraw(c);float d=getResources().getDisplayMetrics().density;if(ring&&(icon.equals("record")||icon.equals("stop"))){float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())/2f-2*d;int a=isEnabled()?255:90;p.setStyle(Paint.Style.FILL);p.setColor(ink);p.setAlpha(a);c.drawCircle(cx,cy,r,p);p.setColor(0xffffffff);p.setAlpha(a);if(icon.equals("record")){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3*d);c.drawCircle(cx,cy,r-7.5f*d,p);}else{float h=r*.36f;c.drawRoundRect(cx-h,cy-h,cx+h,cy+h,5*d,5*d,p);}return;}float size=icon.equals("record")?36:25;float s=size*d/24;c.save();c.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2-(caption.isEmpty()?0:7*d));c.scale(s,s);if(!isEnabled()&&offInk!=0)p.setColor(offInk);else{p.setColor(ink);p.setAlpha(isEnabled()?255:85);}p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
  switch(icon){
  case "play":p.setStyle(Paint.Style.FILL_AND_STROKE);path(c,8.5f,5,19.5f,12,8.5f,19,8.5f,5);break;
  case "stop":p.setStyle(Paint.Style.FILL_AND_STROKE);c.drawRoundRect(6,6,18,18,2.5f,2.5f,p);break;
@@ -32,5 +32,5 @@ final class JamIcon extends Button {
  case "close":line(c,6,6,18,18);line(c,18,6,6,18);break;
  case "wave":for(int i=0;i<7;i++){float h=new float[]{4,9,6,18,12,7,3}[i];line(c,3+i*3,12-h/2,3+i*3,12+h/2);}break;
  }
- c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);if(captionInk!=0){p.setColor(captionInk);p.setAlpha(isEnabled()?255:85);}p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
+ c.restore();if(!caption.isEmpty()){p.setStyle(Paint.Style.FILL);if(!isEnabled()&&offInk!=0)p.setColor(offInk);else if(captionInk!=0){p.setColor(captionInk);p.setAlpha(isEnabled()?255:85);}p.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.CENTER);c.drawText(caption,getWidth()/2f,getHeight()-7*d,p);}}
 }
