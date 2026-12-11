@@ -99,6 +99,7 @@ adb pull /sdcard/Android/data/com.jammi.qa/files/qa $OUT/device-files-e2e >/dev/
 adb shell am force-stop com.jammi.qa; sleep 2 # the QA app must not keep exporting in the background while the real app is measured
 adb logcat -c; adb logcat -v time > $OUT/app-log.txt &
 LC=$!
+AA0=$(anr_count)
 adb shell am start -n com.jammi.studio/.MainActivity >/dev/null; sleep 6
 adb exec-out screencap -p > $OUT/app-start.png
 adb shell monkey -p com.jammi.studio --throttle 200 --pct-syskeys 0 --pct-appswitch 0 -s 42 600 > $OUT/monkey.txt 2>&1
@@ -113,6 +114,12 @@ PID=$(adb shell pidof com.jammi.studio | tr -d '\r')
 echo "QA|APP-02-alive|$([ -n "$PID" ] && echo PASS || echo FAIL)|process after monkey+lifecycle: ${PID:-dead}"
 CR=$(grep -c "FATAL EXCEPTION" $OUT/app-log.txt); ANR=$(grep -c "ANR in com.jammi.studio" $OUT/app-log.txt); grep "ANR in" $OUT/app-log.txt | head -5 | sed "s/^/QA|APP-03a-anr-lines|INFO|/"; grep -A6 "ANR in com.jammi.studio" $OUT/app-log.txt | head -14 | sed "s/^/QA|APP-03b-anr-detail|INFO|/"
 echo "QA|APP-03-crashes|$([ "$CR$ANR" = "00" ] && echo PASS || echo FAIL)|fatal exceptions=$CR ANRs=$ANR"
+# Evidence for an ANR under monkey input (design8b run 48795598497: "Waited 5001ms for FocusEvent", no stack in the job log and the
+# artifact host is not reachable from every reviewer's network): the app's own diagnostics just before it and the main thread's stack.
+if [ "$ANR" != "0" ]; then
+  awk '/JammiDiag/{buf[n++%14]=$0} /ANR in com.jammi.studio/{for(i=(n>14?n-14:0);i<n;i++)print buf[i%14]; exit}' $OUT/app-log.txt | cut -c1-300 | sed "s/^/QA|APP-03c-diag-before-anr|INFO|/"
+  anr_report app "$AA0"
+fi
 grep -A12 "FATAL EXCEPTION" $OUT/app-log.txt | head -40
 adb shell dumpsys meminfo com.jammi.studio 2>/dev/null | grep -E "TOTAL PSS|Java Heap|Native Heap|Graphics" | head -5 | sed 's/^/QA|APP-04-mem|INFO|/'
 adb shell dumpsys gfxinfo com.jammi.studio 2>/dev/null | grep -E "Total frames|Janky" | sed 's/^/QA|APP-05-jank|INFO|/'
