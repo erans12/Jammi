@@ -87,6 +87,8 @@ for g in ['LinearGradient','RadialGradient','setColors(','setGradientType(']:che
 wf=(root/'qa/android/Workflow.java').read_text();dz=wf[wf.index('    void design() throws Exception {'):wf.index('    void phase1()')]
 check('a.hasWindowFocus()' in dz and dz.index('a.hasWindowFocus()')<dz.index('a.reviewSession()'),'design mode waits for window focus before opening Preview')
 check('mainStack()' in wf and 'UI-STALL' in wf,'harness logs the main-thread stack when a UI action stalls')
+build=(root/'build.sh').read_text()
+for t in sorted((root/'tests').glob('test_*.py')):check(('python3 tests/%s "$ECJ_JAR"'%t.name) in build,'the signed build runs '+t.name)
 if fails:
     print('\n'.join('FAIL: '+f for f in fails));sys.exit(1)
 print('PASS: minimal UI guards (palette, labels, Custom is disclosure-only, Natural=Room, every control kept, QA tags)')
