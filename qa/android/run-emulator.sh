@@ -35,13 +35,14 @@ anr_report() { # mode entries-before
 # dialogs were hidden) stays on screen, covers every later screenshot and holds input focus; hiding error dialogs only stops new
 # ones. Its app is closed so the dialog goes (Android clears a process's error dialogs when it dies; the launcher restarts as needed).
 clear_sys_dialogs() { # label
+  # (the dialog is a window of its own; mCurrentFocus kept naming the launcher activity while it was shown, run 48675421418)
   local k f p
   for k in 1 2 3; do
-    f=$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' | tr -d '\r')
-    case "$f" in *"Not Responding: "*|*"Application Error: "*) ;; *) echo "QA|SYS-DIALOG-$1|INFO|none (focus: ${f##*mCurrentFocus=})"; return 0;; esac
-    p=$(echo "$f" | sed -E 's/.*(Not Responding|Application Error): ([^ }]+).*/\2/'); p=${p%%:*}
-    echo "QA|SYS-DIALOG-$1|INFO|${f##*mCurrentFocus=} -> force-stop $p"
-    adb shell am force-stop "$p"; sleep 2
+    f=$(adb shell dumpsys window windows | grep -m1 -oE '(Application Not Responding|Application Error): [^ }]+' | tr -d '\r')
+    if [ -z "$f" ]; then echo "QA|SYS-DIALOG-$1|INFO|no system error dialog on screen"; return 0; fi
+    p=${f#*: }; p=${p%%:*}
+    echo "QA|SYS-DIALOG-$1|INFO|'$f' on screen -> force-stop $p"
+    adb shell am force-stop "$p"; sleep 3
   done
 }
 run_mode() { # mode timeout-seconds
@@ -53,7 +54,7 @@ run_mode() { # mode timeout-seconds
   local LC=$!
   adb shell am start -n com.jammi.qa/com.jammi.studio.QaActivity --es mode $1 >/dev/null
   # the system's focused window once a second (design modes: Preview's camera close + a pending FocusEvent made input ANRs)
-  local FS=""; case $1 in design*) ( while true; do adb shell 'echo $(date +%T) $(dumpsys window | grep -m1 mCurrentFocus=)' 2>/dev/null; sleep 1; done ) > $OUT/$1-focus.txt & FS=$!;; esac
+  local FS=""; case $1 in design*) ( while true; do adb shell 'echo $(date +%T) $(dumpsys window | grep -m1 mCurrentFocus=) $(dumpsys window windows | grep -m1 -oE "Application (Not Responding|Error): [^ }]+")' 2>/dev/null; sleep 1; done ) > $OUT/$1-focus.txt & FS=$!;; esac
   local shots=0
   for i in $(seq 1 $(( $2 / 2 ))); do
     n=$(grep -c "|SHOT|READY|" $OUT/$1-log.txt 2>/dev/null); n=${n:-0}
