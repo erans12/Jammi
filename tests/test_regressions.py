@@ -47,7 +47,7 @@ check('playAll(0)' in method(main, ' void playAll(){') and 'liveMix=true' in met
 # 0.10: the Preview transport starts the streamed mix at a position; the AudioTrack source index must include it
 sp10 = method(main, ' void startPlayback(short[] data,boolean clicks,boolean extend,Runnable done,long prefix,long warmup){')
 check('source=frame-prefix+MonitorMix.LATENCY+startFrame' in sp10 and 'streamLength-startFrame' in sp10, '0.10: play-from offsets the mix source and shortens the end by the start position')
-check('dialog.setCanceledOnTouchOutside(false)' in method(main, ' void reviewSession(){'), '0.10: Preview must not close on a touch outside its window')
+check('dialog.setCanceledOnTouchOutside(false)' in method(main, ' void reviewSession(boolean cameraReleased){'), '0.10: Preview must not close on a touch outside its window')
 if fails:
     print('\n'.join('FAIL ' + f for f in fails)); sys.exit(1)
 
@@ -192,3 +192,25 @@ assert 'request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev);' in vc 
 print('PASS: camera look stored only after AE/AWB convergence; sensor values logged; brightness control')
 assert 'setAudioSource(captureSource(route.communication,raw))' in main10 and 'exportTier()==ExportPlan.Tier.DEVELOPER?getPreferences(0).getString("devAudioSource","auto"):"auto"' in main10, 'only Developer test mode can force an audio source; normal builds keep UNPROCESSED/VOICE_RECOGNITION'
 print('PASS: developer audio source A/B for the take ceiling')
+# 0.11 camfix: input ANR (QA run 48799726535) - onPause -> stopAll -> closeCamera -> VideoCapture.close() -> CameraDeviceImpl.close()
+# blocked the main thread 5.3-5.4 s. Releases now run on VideoCapture.closer; opens, Preview and export wait until it is idle.
+vc11=(src/'VideoCapture.java').read_text();main11=(src/'MainActivity.java').read_text()
+assert 'videoCapture.closeAsync(caller())' in method(main11,' void closeCamera(){') and 'videoCapture.close()' not in main11 and 'mine.close()' not in main11, 'MainActivity never releases a camera on the main thread'
+assert 'mine.closeAsync("stale-ready")' in main11 and 'mine.closeAsync("failed")' in main11, 'stale and failed cameras are released asynchronously'
+pc=method(main11,' void prepareCamera(boolean afterCloseTimeout){')
+assert pc.index('closeCamera();if(!afterCloseTimeout&&!VideoCapture.closer.idle())')<pc.index('cameraOpening=true;') and 'VideoCapture.closer.whenIdle("open",' in pc and 'if(!openWaiting){openWaiting=true;' in pc, 'a camera opens only after every earlier camera was released (no reopen race), one waiter at a time'
+rs=method(main11,' void reviewSession(boolean cameraReleased){')
+assert rs.index('VideoCapture.closer.whenIdle("review",')<rs.index('reviewOpen=true;') and 'wait==cameraWaitGeneration' in rs and 'cameraWaitGeneration++' in method(main11,'void stopAll(){'), 'Preview opens its decoders after the camera release; leaving the screen cancels a waiting Preview'
+ex=main11[main11.index('void exportSession(boolean blend){'):];ex=ex[:ex.index('SessionExport.Progress report=')]
+assert 'VideoCapture.closer.awaitIdle(10000)' in ex, 'a session export starts after the camera and its encoder are released'
+assert 'synchronized void close()' not in vc11 and ' void close(){closed=true;if(releaseClaimed.compareAndSet(false,true))closer.closeHere(' in vc11 and ' void closeAsync(String why){closed=true;if(releaseClaimed.compareAndSet(false,true))closer.close(why,this::release);}' in vc11, 'one release per capture: async from main, counted closeHere from the capture thread'
+dev=vc11[vc11.index('cm.openCamera('):vc11.index('},handler);}catch')]
+assert 'd.close()' not in dev and 'closer.close("disconnected",()->closeDevice(d))' in dev and 'closer.close("opened-after-close",()->closeDevice(d))' in dev, 'device callbacks never close a CameraDevice on the main thread'
+tex=vc11[vc11.index('public boolean onSurfaceTextureDestroyed'):];tex=tex[:tex.index('public void onSurfaceTextureUpdated')]
+assert 'if(tornDown)return true;heldTexture=s;' in tex and 'return false;' in tex and 'stop();else close();' not in tex and 'closer.close("surface-destroyed-recording",()->stop())' in tex, 'a destroyed preview texture is kept until its camera was released off the main thread'
+assert 'if(held!=null)handler.post(held::release);' in vc11, 'the kept texture is released on the main thread after the camera release'
+rel=vc11[vc11.index(' private void release(){'):vc11.index(' static void closeDevice(')]
+order=[rel.index(k) for k in ('s.close()','closeDevice(d)','e.finish()','v.release()','file.delete()')]
+assert order==sorted(order), 'release order as before 0.11: session, device, encoder, preview surface, unfinished file'
+print('PASS: 0.11 camera release off the main thread (async close, waits before open/Preview/export, texture kept until released)')
+

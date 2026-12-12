@@ -64,6 +64,7 @@ python3 tests/test_audio_chain.py "$ECJ_JAR"
 python3 tests/test_export_timeline.py "$ECJ_JAR"
 python3 tests/test_camera_stage.py "$ECJ_JAR"
 python3 tests/test_design.py "$ECJ_JAR"
+python3 tests/test_camera_lifecycle.py "$ECJ_JAR"
 
 # Numeric acceptance gate for the QA-report bugs (independent meters, see qa/jvm/QaCompare.java).
 qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare | tee build/qa-compare.txt
