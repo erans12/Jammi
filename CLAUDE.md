@@ -150,6 +150,12 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
   (`whenIdle` / `awaitIdle`), never while a device is still being released. Keep a destroyed preview `SurfaceTexture` until its camera
   was released (return `false`, release it afterwards). The harness's `startActivityForResult` intercept swallows every activity start
   except `QaCover`; `getFrameAtTime(OPTION_CLOSEST)` returns the frame nearest to t, so time a frame by its own pts (`flashPts`).
+- **Emulator takes need time** (0.11 camfix): the video starts only after the microphone set-up (0.3-1.8 s on the emulator) and the
+  encoder waits for a keyframe; a harness take stopped 2.5 s after `recording` lost its video on design8b too (A/B 49026343948). Record
+  harness takes for 7 s (`recordTake(n, 7000)`), and dump take endings (`--- take endings`) before blaming the camera.
+- **Shared AudioTrack `output` (open since 0.10.1, needs approval):** the playback thread calls `at.release()` before clearing `output`;
+  the capture thread's post-Stop monitor check can then hit a released track ("Unable to retrieve AudioTrack pointer for getPosition()")
+  and the take is saved as Partial (camfix run 49021305509). Unpublish shared audio objects before releasing them.
 - **Headphone monitoring is gain-staged like the export** (0.10.1): the export lowers the summed mix to −14 LUFS before its
   limiter; monitoring once fed the raw sum of 3+ takes straight into its limiter (THD+N −12…−23 dB, heard as distortion while
   overdubbing although the export sounded clean). `MonitorMix.backingTrim` + `tests/test_monitor_mix.py` guard this.

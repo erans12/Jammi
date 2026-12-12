@@ -270,3 +270,43 @@ design8 plus dark disabled keys over the camera). Every run is listed, failing o
 The monkey ANRs (2 of 4 design8b runs) have the documented emulator cause: the app closes the camera on the main thread in `onPause`, and
 the emulator's `CameraDevice.close()` takes ~5 s, so a pending input event times out. Camera lifecycle code is unchanged since 0.10.1;
 moving the close off the main thread is an engine change that needs the owner's approval. How long the close takes on the Redmi is not measured.
+
+### 0.11 camera released off the main thread (camfix1, branch `claude/camera-lifecycle`, not on main)
+versionCode 45, release `v0.11.0-camfix1-build35` (signed from 33c22c7; the app code has not changed since, only the harness and docs).
+App code = design8b 5d71ca4 plus `CameraCloser` and the lifecycle changes in `VideoCapture` / `MainActivity` (RELEASE_0.11.0-camfix1.md).
+Every emulator run is listed, failing ones included; "harness" is the commit the run tested.
+
+| Run | Harness | Result |
+|---|---|---|
+| 49015898711 | d0a3cf5 | 107 / 11, harness errors: `startActivityForResult` in QaActivity swallowed the `QaCover` start, so "leaving Jammi" never happened (L-01/L-01b/L-02 FAIL, the L-02 take kept recording, L-03/L-04 and takes 3/4 failed after it); CAP-05 −94.34 ms = `getFrameAtTime(OPTION_CLOSEST)` nearest-frame artefact. D-06 ×3 PASS (Preview tap 74–165 ms; design8b 5262–5345 ms), CAP-03 PASS, 0 ANRs |
+| 49019104165 | 33c22c7 | **118 PASS, 0 FAIL** (attempt 2; attempt 1: ECJ download HTTP 429). L-01 8/8 (worst main-thread stall 481 ms), L-02 partial take with valid video, L-05 24 releases / 0 failed / 0 timeouts; the open-waits-for-close path ran 8× (waited 149–5140 ms) |
+| 49019799984 | 2106dde | 106 / 6. (a) E2E-08 / 08b / 11 exports: "Decoder stalled: Take 2" (`SessionExport.Clip.advance`) on every export of one take-2 file — the same failure as design8 run 48789682704 (and design5 48600337276); the export started after the camera release (`camera-released` waitedMs 678 / 849, pending 0); `SessionExport`, `CaptureEncoder`, `StageCompositor` unchanged. Pre-existing, open. (b) L-02 failed only on the harness's own "≥ 1 s saved audio" threshold: 41344 of 109824 captured samples were saved, the same head trim (count-in + measured latency, 1.1–1.5 s) as that run's normal takes; replaced by a no-loss check (8042429). Install-over 43 → 45 → 46 PASS |
+| 49021305509 | 2106dde | 116 / 5, all from lifecycle take 4: it was stopped 2.5 s after `recording` and registered without video (see the A/B below); it was also saved as "Partial" by the audio stop race below. L-04 then expected 4 pictures in Preview (harness; fixed in 6b42a5a). Exports, upgrade, D-06 ×3, CAP-03/05 PASS, 0 ANRs |
+| 49023533935 | 8042429 | 115 / 6. L-02 PASS with the no-loss check (122880 samples read before leaving, all in the PCM; saved 82270 + trim 55970 = PCM). Lifecycle take 3 without video, take 4 5 frames / 340 ms; L-04 Preview as in run 4 |
+| 49024326587 | 6b42a5a | **118 PASS, 0 FAIL**. New take-ending dump: lifecycle take 4's video started 1.45 s after `recording`, 1.05 s before the stop → 20 frames / 1403 ms |
+| 49026343948 | A/B: design8b 5d71ca4 + four-take mode | 4 s takes: take 3 FAIL (11 frames / 683 ms), takes 2/4 short (2272 / 1200 ms); 7 s takes: 4/4 valid. Video started 0.27–1.59 s after `recording` (mean 0.97 s) |
+| 49026346694 | A/B: camfix + the same mode | 4 s takes: takes 2/4 FAIL (7 / 8 frames), take 3 1956 ms; 7 s takes: 4/4 valid. Video started 0.47–1.84 s after `recording` (mean 1.10 s) |
+| 49027346025 | 7724a9e (lifecycle takes 7 s) | 107 / 5: every lifecycle check PASS (takes 3/4: 3677 / 5566 ms of video); the 5 FAILs are the e2e exports, "Decoder stalled: Take 2" again (E2E-08 / 08b / 11), each started after the camera release (`camera-released` waitedMs 851 / 1005 / 706, pending 0); the legacy export PASS |
+| 49027348471 | 7724a9e | **115 PASS, 0 FAIL** (the 3 clipboard read-backs are INFO: the emulator clipboard refused the 59–108 KB clips) |
+
+Runs 7/8 (and 6): D-06 ×3 PASS (Preview tap 96–170 ms, release 0.26–5.36 s off the main thread, worst main-thread stall 275–372 ms),
+CAP-03/05 PASS (error ≤ 0.03 ms), install-over 43 → 45 → 46 PASS, 0 ANRs in every mode, legacy (0.9.6-format project) PASS.
+
+**Export "Decoder stalled: Take N" (pre-existing, open):** in the saved emulator job logs it appears in 5 of 35 runs before the camera
+fix (0.10.0: 3 of 13; design5: 1 of 2; design8: 1 of 2) and in 2 of 8 camfix runs (49019799984, 49027346025), always on a recorded
+take file in the e2e modes, never on the synthetic legacy/four-take files. Every camfix occurrence started after a confirmed camera release.
+`SessionExport` / `CaptureEncoder` are unchanged; it needs its own investigation (the take file, the software decoder, the 15 s watchdog).
+
+**Lifecycle takes without video (runs 4/5):** the harness stopped each lifecycle take 2.5 s after `recording`, while the emulator spends
+0.3–1.8 s setting up the microphone before the video starts, and the encoder then waits for a keyframe. The A/B with an identical
+four-take harness and no leave/return shows the same loss on design8b, and the same start delay on both (means 0.97 vs 1.10 s, within
+the spread); with 7 s takes (as in the e2e mode) 8/8 takes were valid on both. Harness error, fixed in 7724a9e. Product note: a take
+stopped within ~1–1.5 s of its start can end up with too little video on the emulator; not measured on the phone.
+
+**Audio stop race (pre-existing since 0.10.1, 9d3fc17; not fixed, needs approval):** run 4's take 4 ended with "Unable to retrieve
+AudioTrack pointer for getPosition()". `stopAll()` stops the input and the playback at once; the playback thread's `finally` calls
+`at.release()` before `if(output==at)output=null`, and the capture thread's post-stop read 32 (a multiple of 16, a monitor check) called
+`getPlaybackHeadPosition()` on the track being released. The capture saved 31 full blocks (126976 bytes = 31 × 4096) — only the block
+read after Stop was dropped — but the take was registered as "Partial" (no Keep sheet; a Retake that ends this way is archived instead of
+replacing the old take). It is the only occurrence in the 47 emulator job logs saved during the 0.10/0.11 work (they show only part of
+each run's diagnostics, so others may have been missed); the camera fix does not touch this code or the stop order.
