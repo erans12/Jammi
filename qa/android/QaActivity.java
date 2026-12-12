@@ -67,16 +67,40 @@ public class QaActivity extends MainActivity {
  static double lum(Bitmap b,int x,int y){int c=b.getPixel(Math.min(b.getWidth()-1,x),Math.min(b.getHeight()-1,y));return (Color.red(c)+Color.green(c)+Color.blue(c))/3.0;}
  static double flashTime(File video,double fromS,double toS)throws Exception{return flashTime(video,fromS,toS,-1,-1);}
  static double flashTime(File video,double fromS,double toS,int px,int py)throws Exception{MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(video.getAbsolutePath());for(double t=fromS;t<=toS;t+=1.0/60){Bitmap b=r.getFrameAtTime((long)(t*1e6),MediaMetadataRetriever.OPTION_CLOSEST);if(b==null)continue;double v=lum(b,px<0?b.getWidth()/2:px,py<0?b.getHeight()/2:py);b.recycle();if(v>200)return t;}}finally{r.release();}return -1;}
+ /** 0.11 camfix (CAP-03 FAIL in design8b run 48799726535): the flash used to be a 100 ms time window (1.5-1.6 s after start). That run's
+  * largest frame gap was 169.79 ms: this drawing thread stalled across the whole window, no flash frame was drawn, flashNs stayed 0
+  * and "expected" became minus the encoder's first frame time, i.e. minus the emulator's uptime (-96689 ms; the step ran ~95-97 s after
+  * boot), and the file rightly held no white frame. The encoder was not at fault. The flash is now the first 3 frames drawn from 1.5 s
+  * on, whatever the timing, and its expected file time comes from the first flash frame's own presentation time. The pass rule is
+  * unchanged (found, |error| < 80 ms). CAP-05 repeats the run with a forced stall across the old window. */
  void testCaptureEncoder()throws Exception{
-  File file=new File(out,"capture-encoder.mp4");CaptureEncoder enc=new CaptureEncoder(file,1280,720,90,true);Egl egl=new Egl(enc.surface);Pen pen=new Pen(1280,720,90);
-  long loopStart=System.nanoTime(),startNs=0,flashNs=0;boolean started=false;int drawn=0;
-  while(true){long nowNs=System.nanoTime();double t=(nowNs-loopStart)/1e9;if(!started&&t>=0.6){startNs=System.nanoTime();enc.start();started=true;}double sinceStart=started?(nowNs-startNs)/1e9:-1;if(sinceStart>=3.6)break;boolean flash=started&&sinceStart>=1.5&&sinceStart<1.6;if(flash&&flashNs==0)flashNs=nowNs;if(flash)pen.clear(255,255,255);else scene(pen,false,150,140,130,60,70,80,100,drawn);egl.swap(SystemClock.elapsedRealtimeNanos());drawn++;try{Thread.sleep(25);}catch(Exception e){}}
-  egl.close();boolean ok=enc.finish();
-  log("CAP-01-encoder-finish",ok?"PASS":"FAIL","CaptureEncoder.finish()="+ok+" failure="+enc.failure+" frames submitted="+drawn+" file="+(file.length()/1024)+" KiB");
+  Object[] r=encoderRun(new File(out,"capture-encoder.mp4"),false);CaptureEncoder enc=(CaptureEncoder)r[0];long startNs=(Long)r[1];
+  log("CAP-01-encoder-finish",(Boolean)r[2]?"PASS":"FAIL","CaptureEncoder.finish()="+r[2]+" failure="+enc.failure+" frames submitted="+r[3]+" file="+(((File)r[4]).length()/1024)+" KiB");
   double startupMs=(enc.firstFrameNs-startNs)/1e6;log("CAP-02-first-frame-latency",startupMs<=1100?"PASS":"WARN","start() to first stored frame (waits for a keyframe): "+f(startupMs)+" ms; the take's video begins this long after audio started (compensated by videoLeadMs, but the first moments of the performance have no picture)");
-  double expected=(flashNs-enc.firstFrameNs)/1e9;double seen=flashTime(file,0,3.6);log("CAP-03-flash-time",seen<0?"FAIL":(Math.abs(seen-expected)<0.08?"PASS":"WARN"),"flash expected at "+f(expected*1000)+" ms after the stored first frame, found in file at "+f(seen*1000)+" ms (error "+f((seen-expected)*1000)+" ms, one frame = 33 ms)");
-  MediaExtractor ex=new MediaExtractor();ex.setDataSource(file.getAbsolutePath());ex.selectTrack(0);int count=0,keys=0;long last=-1,maxGap=0;long firstT=-1;while(true){long tm=ex.getSampleTime();if(tm<0)break;if(firstT<0)firstT=tm;if(last>=0)maxGap=Math.max(maxGap,tm-last);last=tm;count++;if((ex.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0)keys++;ex.advance();}ex.release();
+  log("CAP-03-flash-time",(String)r[5],(String)r[6]);
+  MediaExtractor ex=new MediaExtractor();ex.setDataSource(((File)r[4]).getAbsolutePath());ex.selectTrack(0);int count=0,keys=0;long last=-1,maxGap=0;long firstT=-1;while(true){long tm=ex.getSampleTime();if(tm<0)break;if(firstT<0)firstT=tm;if(last>=0)maxGap=Math.max(maxGap,tm-last);last=tm;count++;if((ex.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0)keys++;ex.advance();}ex.release();
   log("CAP-04-file-structure","INFO","stored frames="+count+" keyframes="+keys+" first pts="+firstT+" us, last pts="+last+" us, largest gap="+f(maxGap/1000.0)+" ms (live camera submitted every ~25-30 ms)");
+  Object[] st=encoderRun(new File(out,"capture-encoder-stall.mp4"),true);
+  log("CAP-05-flash-after-stall",(String)st[5],"forced stall of this drawing thread across the old 100 ms flash window; "+st[6]);
+ }
+ /** One encoder take of synthetic frames: {encoder, startNs, finished, frames drawn, file, CAP status, CAP detail}. */
+ Object[] encoderRun(File file,boolean stall)throws Exception{
+  CaptureEncoder enc=new CaptureEncoder(file,1280,720,90,true);Egl egl=new Egl(enc.surface);Pen pen=new Pen(1280,720,90);
+  long loopStart=System.nanoTime(),startNs=0,flashNs=0,lastSwap=0,maxSubmitGap=0,stallMs=0;boolean started=false,stalled=false;int drawn=0,flashFrames=0,oldRuleFrames=0;
+  long offsetMs=(SystemClock.elapsedRealtimeNanos()-System.nanoTime())/1000000;
+  while(true){long nowNs=System.nanoTime();double t=(nowNs-loopStart)/1e9;if(!started&&t>=0.6){startNs=System.nanoTime();enc.start();started=true;}double sinceStart=started?(nowNs-startNs)/1e9:-1;if(sinceStart>=3.6)break;
+   if(started&&sinceStart>=1.5&&sinceStart<1.6)oldRuleFrames++; // frames the 100 ms window rule (design8b and earlier) would have drawn white
+   boolean flash=started&&sinceStart>=1.5&&flashFrames<3;if(flash)pen.clear(255,255,255);else scene(pen,false,150,140,130,60,70,80,100,drawn);
+   long boot=SystemClock.elapsedRealtimeNanos(),mono=System.nanoTime();egl.swap(boot);if(flash){if(flashFrames==0)flashNs=mono;flashFrames++;}
+   if(lastSwap!=0)maxSubmitGap=Math.max(maxSubmitGap,mono-lastSwap);lastSwap=mono;drawn++;
+   if(stall&&!stalled&&sinceStart>=1.40&&sinceStart<1.5){stalled=true;long until=startNs+1620000000L;stallMs=Math.max(0,(until-System.nanoTime())/1000000);if(stallMs>0)Thread.sleep(stallMs);}else try{Thread.sleep(25);}catch(Exception e){}}
+  egl.close();boolean ok=enc.finish();
+  double expected=flashNs==0?Double.NaN:(flashNs-enc.firstFrameNs)/1e9;double seen=flashTime(file,0,3.6);
+  String status=flashFrames==0||seen<0?"FAIL":Math.abs(seen-expected)<0.08?"PASS":stall?"FAIL":"WARN";
+  String detail=(flashFrames==0?"the test drew no flash frame; ":"flash expected at "+f(expected*1000)+" ms after the stored first frame, found in file at "+f(seen*1000)+" ms (error "+f((seen-expected)*1000)+" ms, one frame = 33 ms); ")
+   +"flash frames drawn "+flashFrames+" (the old 100 ms window rule: "+oldRuleFrames+")"+(stall?", stall "+stallMs+" ms, design8b failure reproduced by the old rule: "+(stalled&&oldRuleFrames==0?"yes":"no"):"")
+   +"; largest submit gap "+f(maxSubmitGap/1e6)+" ms; frames drawn "+drawn+"; encoder clock base "+enc.clock.base()+", boot-monotonic offset "+offsetMs+" ms, first stored frame "+f((enc.firstFrameNs-startNs)/1e6)+" ms from start()";
+  return new Object[]{enc,startNs,ok,drawn,file,status,detail};
  }
 
  // ---------- Decoding helpers ----------

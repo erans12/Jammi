@@ -62,6 +62,7 @@ public class CameraLifecycleTest {
    check(waitFor(()->runs.get()==1,3000),"the waiter ran although the close hangs");long ms=(t1[0]-t0[0])/1000000;
    check(timedOut.get()&&ms>=280&&ms<1500,"it ran after the timeout ("+ms+" ms) with timedOut=true");
    check(logs.stream().anyMatch(l->l.startsWith("close-timeout")&&l.contains("hung device")),"close-timeout names the stuck close");
+   check(c.stats().contains("timeouts 1"),"the timeout is counted: "+c.stats());
    check(!c.awaitIdle(100),"awaitIdle reports false while a close hangs");
    release.countDown();check(c.awaitIdle(2000),"the hung close finishes later");main.sync();sleep(100);main.sync();
    check(runs.get()==1,"the timed-out waiter is not run a second time when the close finally ends");}

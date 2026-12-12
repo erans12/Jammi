@@ -75,6 +75,7 @@ final class Workflow {
             else if (mode.equals("e2e2")) phase2();
             else if (mode.equals("legacy")) legacy();
             else if (mode.startsWith("design")) design();
+            else if (mode.equals("lifecycle")) lifecycle();
         } catch (Throwable t) {
             StringWriter w = new StringWriter();
             t.printStackTrace(new PrintWriter(w));
@@ -205,10 +206,17 @@ final class Workflow {
         focus("before Preview");
         Thread.sleep(500);
         log("D-05-focus-before-preview", focused ? "PASS" : "INFO", "stage window has input focus again after the last sheet: " + focused);
+        // 0.11 camfix: the camera is released off the main thread; the tap and the whole Preview start must leave the main thread free
+        // (design8b: 5262-5345 ms here, the emulator's CameraDevice.close() on the main thread).
         long opening = SystemClock.elapsedRealtime();
+        MainProbe probe = new MainProbe();
         ui(() -> a.reviewSession());
-        log("D-06-preview-open", "INFO", (SystemClock.elapsedRealtime() - opening) + " ms on the main thread to open Preview (camera close + dialog; the emulator camera is slow to close, see UI-STALL)");
-        Thread.sleep(2500);
+        long call = SystemClock.elapsedRealtime() - opening;
+        long release = cameraRelease("D-06");
+        Thread.sleep(1500);
+        long worst = probe.stop();
+        log("D-06-preview-open", call < 1000 && worst < 2000 ? "PASS" : "FAIL", "Preview tap " + call + " ms on the main thread (gate 1000 ms; 5262-5345 ms when the camera was closed there); camera released off the main thread and Preview open after " + release + " ms; longest main-thread stall while Preview opened " + worst + " ms (gate 2000 ms; input ANR at 5000 ms)");
+        Thread.sleep(1000);
         log("SHOT", "READY", "preview");
         Thread.sleep(3500);
         ui(() -> { if (a.reviewDialog != null) a.reviewDialog.dismiss(); a.stopAll(); });
@@ -218,6 +226,149 @@ final class Workflow {
     }
 
     // ---------------------------------------------------------------- phase 1
+    // ---------------------------------------------------------------- 0.11 camfix: camera lifecycle
+    // The camera is released on VideoCapture.closer, off the main thread (design8b: an input ANR from onPause, the emulator's
+    // CameraDevice.close() takes ~5.4 s). Leaving and returning, an interrupted recording, rapid reopening, Preview rounds and several
+    // takes in a row; every step checks the main thread, the reopened picture and that no camera, capture or file is left behind.
+    void lifecycle() throws Exception {
+        File dir = a.getFilesDir();
+        Set<String> filesBefore = videoFiles(dir);
+        ui(() -> { a.countIn = 1; a.newProject(); a.sceneSlots = 4; a.sceneCuts = SceneLayout.equal(4); a.save(); a.screen(); });
+        if (!waitFor("L-camera-0", 25000, () -> a.cameraReady)) return;
+        recordTake(1, 4000);
+        checkTake(0);
+        if (!waitFor("L-camera-1", 25000, () -> a.cameraReady)) return;
+
+        // L-01: leave Jammi and come back; pauses shorter and longer than the emulator's 5.4 s camera release
+        long[] pauses = {300, 2500, 300, 6500, 150, 1200, 300, 4000};
+        int good = 0; long worstMain = 0; StringBuilder d = new StringBuilder();
+        for (int k = 0; k < pauses.length; k++) {
+            MainProbe probe = new MainProbe();
+            boolean away = cover(true);
+            Thread.sleep(pauses[k]);
+            boolean back = cover(false);
+            long t0 = SystemClock.elapsedRealtime();
+            String cam = cameraBack();
+            long worst = probe.stop(); worstMain = Math.max(worstMain, worst);
+            boolean ok = away && back && cam.startsWith("ok") && worst < 2000;
+            if (ok) good++;
+            d.append(" #").append(k + 1).append(" away ").append(pauses[k]).append(" ms: ").append(away && back ? "" : "COVER-FAILED ").append(cam).append(", ready after ").append(SystemClock.elapsedRealtime() - t0).append(" ms, main ").append(worst).append(" ms;");
+        }
+        log("L-01-background-foreground", good == pauses.length ? "PASS" : "FAIL", good + "/" + pauses.length + " cycles: camera back with a live picture, exactly one open camera, main thread never stalled 2 s (worst " + worstMain + " ms; design8b closed the camera in onPause: 5.3-5.4 s):" + d);
+
+        // L-01b: a burst of five quick leave/return cycles, then one reopen
+        MainProbe burst = new MainProbe();
+        boolean covers = true;
+        for (int k = 0; k < 5; k++) { covers &= cover(true); Thread.sleep(100); covers &= cover(false); Thread.sleep(100); }
+        String camBurst = cameraBack();
+        long worstBurst = burst.stop();
+        log("L-01b-burst", covers && camBurst.startsWith("ok") && worstBurst < 2000 ? "PASS" : "FAIL", "5 leave/return cycles 100 ms apart: " + camBurst + "; longest main-thread stall " + worstBurst + " ms; " + VideoCapture.closer.stats());
+
+        // L-02: leave Jammi while recording: the take is kept as a partial take with a complete, valid video; the camera comes back
+        int before = onUi(() -> a.takes.size());
+        ui(() -> a.begin(true));
+        if (waitFor("L-02-recording", 15000, () -> a.recording)) {
+            Thread.sleep(3000);
+            MainProbe probe = new MainProbe();
+            boolean away = cover(true);
+            boolean ended = waitQuiet(20000, () -> !a.captureWorking && !a.recording);
+            Thread.sleep(1500);
+            boolean back = cover(false);
+            String cam = cameraBack();
+            long worst = probe.stop();
+            List<MainActivity.Take> takes = onUi(() -> new ArrayList<>(a.takes));
+            MainActivity.Take t = takes.size() > before ? takes.get(takes.size() - 1) : null;
+            VideoProbe vp = t == null || t.video.isEmpty() ? null : VideoProbe.check(new File(dir, t.video));
+            double[] st = vp != null && vp.ok ? frameStats(new File(dir, t.video), vp.durationUs / 2) : new double[]{-1, -1};
+            boolean take = t != null && t.partial && vp != null && vp.ok && vp.frames >= 15 && st[1] > 4 && t.data.length() >= 48000;
+            log("L-02-recording-interrupted", away && ended && back && take && cam.startsWith("ok") && worst < 2000 ? "PASS" : "FAIL", "left Jammi 3 s into a take: capture ended=" + ended + "; " + (t == null ? "NO TAKE SAVED" : t.name + " partial=" + t.partial + ", audio " + t.data.length() + " samples, video '" + t.video + "' " + (vp == null ? "MISSING" : vp.toString()) + ", middle frame spread " + f2(st[1])) + "; back: " + cam + "; longest main-thread stall " + worst + " ms");
+            Thread.sleep(800);
+            ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
+        }
+
+        // L-03: rapid reopening - four mirror toggles 150 ms apart (each one closes and reopens the camera), then page changes
+        MainProbe rapid = new MainProbe();
+        for (int k = 0; k < 4; k++) { ui(() -> { a.mirror = !a.mirror; a.save(); a.closeCamera(); a.screen(); }); Thread.sleep(150); }
+        String camToggle = cameraBack();
+        for (int k = 0; k < 3; k++) { ui(() -> a.go("Projects")); Thread.sleep(200); ui(() -> a.go("Record")); Thread.sleep(200); }
+        String camPages = cameraBack();
+        long worstRapid = rapid.stop();
+        log("L-03-rapid-reopen", camToggle.startsWith("ok") && camPages.startsWith("ok") && worstRapid < 2000 ? "PASS" : "FAIL", "4 camera reopens 150 ms apart: " + camToggle + "; 3 page round trips: " + camPages + "; longest main-thread stall " + worstRapid + " ms; " + VideoCapture.closer.stats());
+
+        // L-04: two more takes after the stress (multi-take), each checked; then Preview -> close -> camera, three rounds
+        recordTake(3, 4000);
+        checkTake(2);
+        if (!waitFor("L-camera-3", 25000, () -> a.cameraReady)) return;
+        recordTake(4, 4000);
+        checkTake(3);
+        if (!waitFor("L-camera-4", 25000, () -> a.cameraReady)) return;
+        int visible = onUi(() -> a.activeTakeCount());
+        repeatedPreview("L-04", visible, 3);
+        String camAfter = cameraBack();
+        log("L-04b-camera-after-preview", camAfter.startsWith("ok") ? "PASS" : "FAIL", "camera after the Preview rounds: " + camAfter);
+
+        // L-05: nothing left behind - one open camera, one capture, no failed or timed-out release, no stray video file
+        boolean idle = VideoCapture.closer.awaitIdle(15000);
+        Thread.sleep(500);
+        int devices = VideoCapture.openDevices.size(), live = VideoCapture.liveCaptures.get();
+        Set<String> used = new HashSet<>();
+        for (MainActivity.Take t : onUi(() -> new ArrayList<>(a.takes))) used.add(t.video);
+        String current = onUi(() -> a.videoCapture == null || a.videoCapture.file == null ? "" : a.videoCapture.file.getName());
+        List<String> stray = new ArrayList<>();
+        for (String f : videoFiles(dir)) if (!filesBefore.contains(f) && !used.contains(f) && !f.equals(current)) stray.add(f);
+        String stats = VideoCapture.closer.stats();
+        boolean clean = idle && devices == 1 && live == 1 && stray.isEmpty() && stats.contains("failed 0,") && stats.contains("timeouts 0,");
+        log("L-05-no-leaks", clean ? "PASS" : "FAIL", "after all cycles: closer idle=" + idle + " (" + stats + "), open cameras " + devices + " (expected 1), live captures " + live + " (expected 1), stray video files " + stray + ", takes " + onUi(() -> a.takes.size()));
+        ui(() -> a.stopAll());
+    }
+
+    static Set<String> videoFiles(File dir) {
+        Set<String> s = new HashSet<>();
+        File[] all = dir.listFiles();
+        if (all != null) for (File f : all) if (f.getName().startsWith("video-") && f.getName().endsWith(".mp4")) s.add(f.getName());
+        return s;
+    }
+
+    /** Starts (true) or finishes (false) the opaque QaCover activity: Jammi goes through onPause/onStop, then onStart/onResume. */
+    boolean cover(boolean on) throws Exception {
+        if (on) {
+            ui(() -> a.startActivity(new android.content.Intent(a, QaCover.class)));
+            return waitQuiet(10000, () -> QaCover.resumed != null && !a.foreground);
+        }
+        ui(() -> { QaCover c = QaCover.resumed; if (c != null) c.finish(); });
+        return waitQuiet(10000, () -> a.foreground && QaCover.resumed == null);
+    }
+
+    /** After a return or reopen: the camera is ready, its picture is live (not black, not flat), exactly one camera device is open and
+     * one capture exists. Starts with "ok" when all hold. */
+    String cameraBack() throws Exception {
+        boolean ready = waitQuiet(25000, () -> a.cameraReady);
+        double[] pic = {-1, -1};
+        long end = SystemClock.elapsedRealtime() + 5000;
+        while (ready && SystemClock.elapsedRealtime() < end) { pic = cameraPicture(); if (pic[1] > 4) break; Thread.sleep(250); }
+        boolean idle = VideoCapture.closer.awaitIdle(10000);
+        int devices = VideoCapture.openDevices.size(), live = VideoCapture.liveCaptures.get();
+        boolean ok = ready && pic[1] > 4 && idle && devices == 1 && live == 1;
+        return (ok ? "ok" : "BAD") + " (ready=" + ready + ", picture luma " + f2(pic[0]) + " spread " + f2(pic[1]) + ", open cameras " + devices + ", captures " + live + ", closer idle=" + idle + ")";
+    }
+
+    /** Mean luma and spread of the live camera picture (the stage's TextureView), {-1,-1} without one. */
+    double[] cameraPicture() throws Exception {
+        Bitmap b = onUi(() -> {
+            for (int i = 0; i < a.stage.getChildCount(); i++) if (a.stage.getChildAt(i) instanceof android.view.TextureView) {
+                android.view.TextureView tv = (android.view.TextureView) a.stage.getChildAt(i);
+                return tv.isAvailable() ? tv.getBitmap(90, 160) : null;
+            }
+            return null;
+        });
+        if (b == null) return new double[]{-1, -1};
+        double sum = 0, sq = 0; int n = 0;
+        for (int y = 0; y < b.getHeight(); y += 2) for (int x = 0; x < b.getWidth(); x += 2) { int c = b.getPixel(x, y); double l = (Color.red(c) + Color.green(c) + Color.blue(c)) / 3.0; sum += l; sq += l * l; n++; }
+        b.recycle();
+        double mean = sum / n;
+        return new double[]{mean, Math.sqrt(Math.max(0, sq / n - mean * mean))};
+    }
+
     void phase1() throws Exception {
         ui(() -> { a.countIn = 1; a.newProject(); });
         log("E2E-01-new-project", "PASS", "project " + onUi(() -> a.projectFile) + ", mirror " + onUi(() -> a.mirror) + ", front camera " + onUi(() -> a.frontCamera));
@@ -299,7 +450,7 @@ final class Workflow {
     static String f2(double v) { return String.format(Locale.US, "%.1f", v); }
 
     void preview(String id) throws Exception {
-        ui(() -> a.reviewSession());
+        review(id);
         boolean ready = waitFor(id + "-preview-ready", 10000, () -> visReady(2) && a.playing);
         Thread.sleep(1500);
         long[] p0 = onUi(() -> positions());
@@ -317,6 +468,40 @@ final class Workflow {
     }
 
     /** Preview engine under test: the GL compositor (0.10) or, after a GL failure, the MediaPlayer fallback. */
+    /** Opens Preview like the button and waits for the camera release that comes first (0.11 camfix), so the windows that follow
+     * still measure Preview itself, as when the release ran inside the tap. */
+    void review(String id) throws Exception {
+        ui(() -> a.reviewSession());
+        cameraRelease(id);
+    }
+
+    /** 0.11 camfix: Preview opens once the camera was released off the main thread (the emulator's CameraDevice.close() takes ~5.4 s). */
+    long cameraRelease(String id) throws Exception {
+        long t0 = SystemClock.elapsedRealtime();
+        boolean released = VideoCapture.closer.awaitIdle(15000);
+        boolean open = waitQuiet(4000, () -> a.reviewOpen);
+        long ms = SystemClock.elapsedRealtime() - t0;
+        log(id + "-camera-release", released && open ? "INFO" : "FAIL", "camera released off the main thread, Preview open after " + ms + " ms (released=" + released + ", open=" + open + "; " + VideoCapture.closer.stats() + ")");
+        return ms;
+    }
+
+    /** Main-thread responsiveness: a background thread posts a no-op every 50 ms; worst delay, including a stall still running at stop(). */
+    static final class MainProbe implements Runnable {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        volatile boolean run = true; volatile long worst, sentAt; final Thread t;
+        MainProbe() { t = new Thread(this, "qa-main-probe"); t.start(); }
+        public void run() {
+            while (run) {
+                final CountDownLatch done = new CountDownLatch(1);
+                sentAt = SystemClock.elapsedRealtime(); h.post(done::countDown);
+                try { while (!done.await(50, TimeUnit.MILLISECONDS)) if (!run) return; } catch (InterruptedException e) { return; }
+                worst = Math.max(worst, SystemClock.elapsedRealtime() - sentAt); sentAt = 0;
+                try { Thread.sleep(50); } catch (InterruptedException e) { return; }
+            }
+        }
+        long stop() { run = false; long s = sentAt; if (s != 0) worst = Math.max(worst, SystemClock.elapsedRealtime() - s); try { t.join(2000); } catch (InterruptedException ignored) { } return worst; }
+    }
+
     long[] positions() {
         StageCompositor c = a.stageCompositor;
         if (c != null) return c.positions();
@@ -570,7 +755,7 @@ final class Workflow {
         try (FileOutputStream o = new FileOutputStream(new File(dir, "session-four.json"))) { o.write(json.getBytes("UTF-8")); }
         ui(() -> a.openProject("session-four.json"));
         if (!waitFor("four-open", 15000, () -> a.takes.size() == 4 && !a.busy)) return;
-        ui(() -> a.reviewSession());
+        review("four");
         boolean ready = waitFor("four-ready", 15000, () -> visReady(4) && a.playing);
         long[] p0 = onUi(this::positions);
         // Mandatory (owner, 0.10): every one of the 4 takes must show a later frame while playing, at any frame rate.
@@ -827,7 +1012,7 @@ final class Workflow {
     void repeatedPreview(String id, int takes, int rounds) throws Exception {
         int good = 0; StringBuilder detail = new StringBuilder();
         for (int k = 1; k <= rounds; k++) {
-            ui(() -> a.reviewSession());
+            review(id + "-" + k);
             boolean ready = waitFor(id + "-" + k, 10000, () -> visReady(takes) && a.playing);
             long[] p0 = onUi(this::positions);
             // the emulator draws 0.4-8 fps in software GL: allow up to 6 s for every take to show a later frame
@@ -845,7 +1030,7 @@ final class Workflow {
 
     /** The paused Preview frame must show the same picture as the export at the same session time. */
     void previewMatchesExport(String id, File export) throws Exception {
-        ui(() -> a.reviewSession());
+        review(id);
         boolean ready = waitFor(id + "-ready", 10000, () -> visReady(2));
         android.view.View toggle = reviewControl("review-toggle");
         if (toggle != null) ui(toggle::performClick);

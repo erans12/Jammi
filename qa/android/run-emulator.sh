@@ -26,7 +26,7 @@ anr_count() { adb shell dumpsys dropbox --print data_app_anr 2>/dev/null | grep 
 anr_report() { # mode entries-before
   adb shell dumpsys dropbox --print data_app_anr 2>/dev/null | tr -d '\r' > $OUT/$1-anr.txt
   awk -v skip="$2" '/ data_app_anr \(/{n++} n>skip' $OUT/$1-anr.txt > $OUT/$1-anr-new.txt
-  local c; c=$(grep -c ' data_app_anr (' $OUT/$1-anr-new.txt); echo "QA|ANR-$1|INFO|$c ANR report(s) filed during this mode"
+  local c; c=$(grep -c ' data_app_anr (' $OUT/$1-anr-new.txt); ANRNEW=$c; echo "QA|ANR-$1|INFO|$c ANR report(s) filed during this mode"
   [ "$c" -gt 0 ] || return 0
   grep -E "^(Process|Subject|Foreground): " $OUT/$1-anr-new.txt | head -12 | sed "s/^/QA|ANR-$1|INFO|/"
   awk '/^"main"/{f=1} f{print; if(++k>=30) exit}' $OUT/$1-anr-new.txt | sed "s/^/QA|ANR-$1-main|INFO|/"
@@ -75,12 +75,18 @@ run_mode() { # mode timeout-seconds
     grep -A10 "ANR in" $OUT/$1-log.txt | grep ActivityManager | head -12 | sed "s/^/QA|HANG-$1-anr|INFO|/"
   fi
   anr_report $1 "$A0"
+  # 0.11 camfix: camera releases and opens (closer queue times, waits before open / Preview / export, timeouts)
+  echo "--- camera release / open events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"camera"' | grep -E '"event":"(close-|open-|opened-after)' | cut -c1-260 | tail -40
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
   echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio health / calibration / input analysis ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"event":"(audio-health|underrun|buffer|aligned|summary|input-analysis|ceiling-detected|stage|mediastore|complete-shown|session-done)"' | cut -c1-500 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
 run_mode e2e1 420
 run_mode e2e2 480
 run_mode legacy 1500
+# 0.11 camfix: leave/return cycles, a recording interrupted by leaving, rapid camera reopening, Preview rounds and more takes; the
+# camera is released off the main thread, so no ANR may be filed (design8b: input ANR from onPause closing the camera, 5.3-5.4 s).
+ANRNEW=-1; run_mode lifecycle 600
+echo "QA|L-00-no-anr|$([ "$ANRNEW" = "0" ] && echo PASS || echo FAIL)|ANR reports filed by Android during the lifecycle mode: $ANRNEW"
 # 0.11 minimal UI: every surface at the default width, at 360 dp, and at 390 dp with large fonts.
 # A system app's ANR (design7 run: "Pixel Launcher isn't responding") left its dialog over every screenshot; ANRs are
 # still counted from logcat (APP-03), so error dialogs are hidden before the screenshots. With dialogs hidden Android kills an

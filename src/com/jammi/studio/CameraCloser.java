@@ -15,7 +15,7 @@ final class CameraCloser {
  final Main main;final Log log;final long timeoutMs;
  private final ArrayDeque<Object[]> queue=new ArrayDeque<>();
  private final ArrayList<Runnable> waiters=new ArrayList<>();
- private int pending;private long done,failed,longestMs,currentSinceNs;private String current;private Thread worker;
+ private int pending;private long done,failed,timeouts,longestMs,currentSinceNs;private String current;private Thread worker;
  CameraCloser(Main main,Log log,long timeoutMs){this.main=main;this.log=log;this.timeoutMs=timeoutMs;}
 
  /** Any thread, never blocks: queues the release. It counts as pending until teardown returns or throws. */
@@ -37,11 +37,11 @@ final class CameraCloser {
   final AtomicBoolean once=new AtomicBoolean();final Runnable onIdle=()->{if(once.compareAndSet(false,true))w.run(false);};
   boolean idle;synchronized(this){idle=pending==0;if(!idle)waiters.add(onIdle);}
   if(idle){main.post(onIdle);return;}
-  main.postDelayed(()->{String stuck;long stuckMs;int left;synchronized(this){if(!waiters.remove(onIdle))return;stuck=current;stuckMs=current==null?0:(System.nanoTime()-currentSinceNs)/1000000;left=pending;}if(!once.compareAndSet(false,true))return;log.log("close-timeout","waiter",why,"stuck",stuck,"stuckMs",stuckMs,"pending",left,"timeoutMs",timeoutMs);w.run(true);},timeoutMs);
+  main.postDelayed(()->{String stuck;long stuckMs;int left;synchronized(this){if(!waiters.remove(onIdle))return;timeouts++;stuck=current;stuckMs=current==null?0:(System.nanoTime()-currentSinceNs)/1000000;left=pending;}if(!once.compareAndSet(false,true))return;log.log("close-timeout","waiter",why,"stuck",stuck,"stuckMs",stuckMs,"pending",left,"timeoutMs",timeoutMs);w.run(true);},timeoutMs);
  }
  /** Background threads (the export worker): waits until no close is pending. False after timeoutMs. */
  synchronized boolean awaitIdle(long ms){long end=System.nanoTime()+ms*1000000L;while(pending>0){long left=(end-System.nanoTime())/1000000;if(left<=0)return false;try{wait(left);}catch(InterruptedException e){Thread.currentThread().interrupt();return pending==0;}}return true;}
  synchronized boolean idle(){return pending==0;}
  synchronized int pending(){return pending;}
- synchronized String stats(){return "closes "+done+", failed "+failed+", pending "+pending+", longest "+longestMs+" ms";}
+ synchronized String stats(){return "closes "+done+", failed "+failed+", timeouts "+timeouts+", pending "+pending+", longest "+longestMs+" ms";}
 }

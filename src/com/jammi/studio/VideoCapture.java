@@ -67,12 +67,12 @@ final class VideoCapture {
  /** Runs exactly once, never on the main thread. Same order as before 0.11: session, device, encoder, preview surface, unfinished file. */
  private void release(){CameraCaptureSession s;CameraDevice d;CaptureEncoder e;Surface v;boolean wasRunning;
   synchronized(this){s=session;session=null;d=camera;camera=null;e=encoder;encoder=null;recordSurface=null;v=viewSurface;viewSurface=null;wasRunning=running;running=false;}
-  try{if(s!=null)s.close();}catch(Exception x){Diag.error("camera","session-close-failed",x);}
-  if(d!=null)closeDevice(d);
-  try{if(e!=null){if(wasRunning)e.finish();else e.abandon();}}catch(Exception x){Diag.error("camera","encoder-release-failed",x);}
-  try{if(v!=null)v.release();}catch(Exception x){Diag.error("camera","surface-release-failed",x);}
-  if(!validRecording&&file!=null)file.delete();
-  SurfaceTexture held;synchronized(textureLock){tornDown=true;held=heldTexture;heldTexture=null;}if(held!=null)handler.post(held::release);
-  liveCaptures.decrementAndGet();}
+  try{
+   try{if(s!=null)s.close();}catch(Exception x){Diag.error("camera","session-close-failed",x);}
+   try{if(d!=null)closeDevice(d);}catch(Exception x){Diag.error("camera","device-close-failed",x);}
+   try{if(e!=null){if(wasRunning)e.finish();else e.abandon();}}catch(Exception x){Diag.error("camera","encoder-release-failed",x);}
+   try{if(v!=null)v.release();}catch(Exception x){Diag.error("camera","surface-release-failed",x);}
+   if(!validRecording&&file!=null)file.delete();
+  }finally{SurfaceTexture held;synchronized(textureLock){tornDown=true;held=heldTexture;heldTexture=null;}if(held!=null)handler.post(held::release);liveCaptures.decrementAndGet();}}
  static void closeDevice(CameraDevice d){try{d.close();}finally{openDevices.remove(d);}}
 }
