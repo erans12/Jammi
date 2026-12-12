@@ -71,7 +71,7 @@ edits. Don't reformat whole files, because that destroys reviewable diffs.
 | Area | Classes |
 |---|---|
 | UI, state, orchestration, persistence | `MainActivity` (screens built in code; sheets: Scene, Mix, Microphone, Metronome, Export, Sync; `Take` model; `save()/load()` JSON with `AtomicFile`) |
-| Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
+| Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform; 0.11 `closeAsync`), `CameraCloser` (0.11 camfix: serial background camera release, `whenIdle`/`awaitIdle`), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
 | Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `Storage` (limits) |
 | Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
 | Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
@@ -128,8 +128,8 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
   is normal there. 0.9.7 shipped with Play/Preview silent because of exactly this check.
 - **Release encoders that never recorded** with `abandon()`, not `finish()`. A finish that waits for
   end-of-stream blocks for about 6 s.
-- **Hardware decoders are limited:** close the camera before Preview, and don't open more players than
-  necessary.
+- **Hardware decoders are limited:** release the camera before Preview (0.11: Preview waits for `VideoCapture.closer`), and don't
+  open more players than necessary.
 - **Preview decoders:** after a seek the decoder needs several frames to reach a picture; measure jumps from the
   seek target until then, or every frame seeks again (0.10 E2E). Never discard a decoded frame: late frames go onto
   the texture so the picture is the last frame at or before the target. A frame after the target is held until the
@@ -140,10 +140,16 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
 - **Preview clock:** monotonic within one playback (`TransportTiming.Steady`). The AudioTrack can report a lower
   position after the wall-clock stall fallback ran ahead; each backward step seeks every decoder.
 - **Emulator clipboard:** the host clipboard bridge refuses clips over ~48 KB; the Copy read-back is INFO there.
-- **Emulator harness ANRs (0.11):** Preview closes the camera on the main thread; the emulator's `CameraDevice.close()` takes
-  ~5.4 s. A FocusEvent pending from a just-dismissed sheet then becomes an input ANR, and with `hide_error_dialogs` Android kills
-  the ANR'd app instead of asking. Wait for `hasWindowFocus()` before Preview (D-05). A system ANR dialog shown earlier in the run
-  stays up and holds focus; `mCurrentFocus` does not name it, so search `dumpsys window windows` (`clear_sys_dialogs`).
+- **Emulator harness ANRs (0.11):** up to design8b, Preview closed the camera on the main thread; the emulator's `CameraDevice.close()`
+  takes ~5.2-5.4 s there. A FocusEvent pending from a just-dismissed sheet then becomes an input ANR, and with `hide_error_dialogs`
+  Android kills the ANR'd app instead of asking. Wait for `hasWindowFocus()` before Preview (D-05). A system ANR dialog shown earlier
+  in the run stays up and holds focus; `mCurrentFocus` does not name it, so search `dumpsys window windows` (`clear_sys_dialogs`).
+- **Never close the camera on the main thread** (0.11 camfix): `CameraDevice.close()` blocks until the camera service disconnects
+  (5.2-5.4 s on the emulator; input ANR from `onPause` in design8b). Main-thread code calls `VideoCapture.closeAsync()`; releases run
+  one at a time on `VideoCapture.closer`. Open the next camera, start Preview decoders or an export only when the closer is idle
+  (`whenIdle` / `awaitIdle`), never while a device is still being released. Keep a destroyed preview `SurfaceTexture` until its camera
+  was released (return `false`, release it afterwards). The harness's `startActivityForResult` intercept swallows every activity start
+  except `QaCover`; `getFrameAtTime(OPTION_CLOSEST)` returns the frame nearest to t, so time a frame by its own pts (`flashPts`).
 - **Headphone monitoring is gain-staged like the export** (0.10.1): the export lowers the summed mix to −14 LUFS before its
   limiter; monitoring once fed the raw sum of 3+ takes straight into its limiter (THD+N −12…−23 dB, heard as distortion while
   overdubbing although the export sounded clean). `MonitorMix.backingTrim` + `tests/test_monitor_mix.py` guard this.
