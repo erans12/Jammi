@@ -220,6 +220,7 @@ assert 'log("D-06-preview-open", call < 1000 && worst < 2000 ? "PASS" : "FAIL"' 
 for k in ('"L-01-background-foreground"','"L-01b-burst"','"L-02-recording-interrupted"','"L-03-rapid-reopen"','"L-04b-camera-after-preview"','"L-05-no-leaks"'):
     assert k in wf, 'lifecycle QA check missing: '+k
 assert 't.data.length() + (long) t.trimFrames == pcmSamples && pcmSamples >= beforeCover && live' in wf and 't.data.length() >= 48000' not in wf, 'L-02 checks that no audio read before the interruption is lost (not a fixed minimum length)'
+assert '--- take endings ($1) ---' in emu, 'the emulator log names every take ending (capture error, encoder result, video verdict)'
 assert 'static void slowRelease()' in wf and 'getClassName().equals(QaCover.class.getName())){super.startActivityForResult' in qa and 'run_mode lifecycle' in emu and 'QA|L-00-no-anr|' in emu and '.QaCover' in (root/'qa/android/AndroidManifest.xml').read_text() and 'QaCover.java' in (root/'qa/android/build-qa.sh').read_text(), 'the lifecycle mode runs on the emulator with its cover activity'
 print('PASS: camfix harness checks (CAP flash on frames + stall reproduction, D-06 gate, lifecycle mode)')
 

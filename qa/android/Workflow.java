@@ -324,7 +324,11 @@ final class Workflow {
         recordTake(4, 4000);
         checkTake(3);
         if (!waitFor("L-camera-4", 25000, () -> a.cameraReady)) return;
-        int visible = onUi(() -> a.activeTakeCount());
+        // Preview shows the takes that have a picture; a take without video is already a FAIL (E2E-04) and must not also fail the
+        // Preview rounds (camfix run 4: 4 takes, Partial 4 had no video, the compositor correctly opened 3 clips)
+        int visible = onUi(() -> { int n = 0; for (MainActivity.Take t : a.takes) if (!t.archived && !t.video.isEmpty()) n++; return n; });
+        int activeTakes = onUi(() -> a.activeTakeCount());
+        if (visible != activeTakes) log("L-04-takes-with-video", "INFO", visible + " of " + activeTakes + " takes have a video; the Preview rounds expect " + visible + " pictures");
         repeatedPreview("L-04", visible, 3);
         String camAfter = cameraBack();
         log("L-04b-camera-after-preview", camAfter.startsWith("ok") ? "PASS" : "FAIL", "camera after the Preview rounds: " + camAfter);

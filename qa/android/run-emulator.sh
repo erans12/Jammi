@@ -78,6 +78,9 @@ run_mode() { # mode timeout-seconds
   # 0.11 camfix: camera releases and opens (closer queue times, waits before open / Preview / export, timeouts)
   echo "--- camera release / open events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"camera"' | grep -E '"event":"(close-|open-|opened-after)' | cut -c1-260 | tail -40
   grep -A8 "FATAL EXCEPTION" $OUT/$1-log.txt | head -20
+  # every take's end: capture summary (reads, error), encoder result and the registered take / video verdict (camfix run 4: a take
+  # without video whose reason had scrolled out of the shorter dumps)
+  echo "--- take endings ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"take","event":"(video|registered)"|"area":"capture","event":"(summary|video-started)"|"area":"encoder","event":"(start|finish)"|"area":"camera","event":"failed"|"area":"app","event":"stop-all"' | sed -E 's/"alignment":.*"alignOffsetMs"/"alignOffsetMs"/' | cut -c1-560 | tail -80
   echo "--- diagnostics ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | cut -c1-400 | head -25; echo "--- composition / export events ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"area":"(export|composition|encoder)"|"error"' | grep -v visual-sync | cut -c1-400 | tail -60; echo "--- audio health / calibration / input analysis ($1) ---"; grep -o "JammiDiag.*" $OUT/$1-log.txt | grep -E '"event":"(audio-health|underrun|buffer|aligned|summary|input-analysis|ceiling-detected|stage|mediastore|complete-shown|session-done)"' | cut -c1-500 | tail -60; echo "--- audio framework warnings ($1) ---"; grep -E " [WE]/(Audio|audio|APM)" $OUT/$1-log.txt | cut -c1-300 | head -40
 }
 run_mode e2e1 420
