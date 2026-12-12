@@ -274,7 +274,16 @@ final class Workflow {
         int before = onUi(() -> a.takes.size());
         ui(() -> a.begin(true));
         if (waitFor("L-02-recording", 15000, () -> a.recording)) {
-            Thread.sleep(3000);
+            // Audio criterion (camfix run 3): every block the capture loop had read before the interruption must be in the take's
+            // original PCM, and the saved take must be that PCM minus the same head trim normal takes get. A fixed minimum length
+            // (was >= 1 s saved) measured the emulator's audio start latency and count-in trim, not the interruption: run 3 saved
+            // 41344 of 109824 captured samples, the same head trim (1.1-1.5 s) as its normal takes. captureReads is incremented
+            // before each blocking 2048-sample read and the block is appended before the next increment, so at count r at least
+            // (r - 1) * 2048 samples are in the journal.
+            Thread.sleep(2000);
+            int reads2s = a.captureReads;
+            Thread.sleep(1000);
+            int readsAtCover = a.captureReads;
             MainProbe probe = new MainProbe();
             boolean away = cover(true);
             boolean ended = waitQuiet(20000, () -> !a.captureWorking && !a.recording);
@@ -286,8 +295,12 @@ final class Workflow {
             MainActivity.Take t = takes.size() > before ? takes.get(takes.size() - 1) : null;
             VideoProbe vp = t == null || t.video.isEmpty() ? null : VideoProbe.check(new File(dir, t.video));
             double[] st = vp != null && vp.ok ? frameStats(new File(dir, t.video), vp.durationUs / 2) : new double[]{-1, -1};
-            boolean take = t != null && t.partial && vp != null && vp.ok && vp.frames >= 15 && st[1] > 4 && t.data.length() >= 48000;
-            log("L-02-recording-interrupted", away && ended && back && take && cam.startsWith("ok") && worst < 2000 ? "PASS" : "FAIL", "left Jammi 3 s into a take: capture ended=" + ended + "; " + (t == null ? "NO TAKE SAVED" : t.name + " partial=" + t.partial + ", audio " + t.data.length() + " samples, video '" + t.video + "' " + (vp == null ? "MISSING" : vp.toString()) + ", middle frame spread " + f2(st[1])) + "; back: " + cam + "; longest main-thread stall " + worst + " ms");
+            long pcmSamples = t == null || t.file == null ? -1 : new File(dir, t.file).length() / 2;
+            long beforeCover = Math.max(0, readsAtCover - 1) * 2048L;
+            boolean live = readsAtCover - reads2s >= 15; // 1 s is 23.4 blocks: the input was still delivering when Jammi was left
+            boolean audio = t != null && t.data.length() > 0 && t.data.length() + (long) t.trimFrames == pcmSamples && pcmSamples >= beforeCover && live;
+            boolean take = t != null && t.partial && vp != null && vp.ok && vp.frames >= 15 && st[1] > 4 && audio;
+            log("L-02-recording-interrupted", away && ended && back && take && cam.startsWith("ok") && worst < 2000 ? "PASS" : "FAIL", "left Jammi 3 s into a take: capture ended=" + ended + "; " + (t == null ? "NO TAKE SAVED" : t.name + " partial=" + t.partial + ", audio: original PCM " + pcmSamples + " samples (" + f2(pcmSamples / 48000.0) + " s), " + beforeCover + " read before leaving (blocks " + reads2s + " -> " + readsAtCover + " in the last second), saved " + t.data.length() + " + head trim " + t.trimFrames + (audio ? " = PCM" : " (MISMATCH or loss)") + "; video '" + t.video + "' " + (vp == null ? "MISSING" : vp.toString()) + ", middle frame spread " + f2(st[1])) + "; back: " + cam + "; longest main-thread stall " + worst + " ms");
             Thread.sleep(800);
             ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
         }

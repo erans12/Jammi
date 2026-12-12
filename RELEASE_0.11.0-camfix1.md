@@ -50,3 +50,22 @@ design8b run 48799726535: `CAP-03-flash-time FAIL`, "flash expected at −96689.
   forced 195 ms gap it therefore "found" the flash half a gap early (2133.33 ms); the expected 2227.67 ms was the flash frame's real
   pts. CAP-03/05 now read every stored frame at its own pts (`flashPts`), which is exact. In normal runs (33 ms frames) the old scan
   was within ±17 ms, which is why it never showed.
+
+## Tests
+- JVM (before the change: 25/25 tests, numeric gate 25 PASS / 0 FAIL; after: 26/26, gate 25 / 0):
+  - `tests/test_camera_lifecycle.py` (new, in `build.sh`): serial order, the caller never waits (5 closes return in 2 ms),
+    waiters only after every close and posted (never inline), a throwing close or an `Error` does not wedge the queue, a hung close
+    times out once and is named, `closeHere` counts as pending, `awaitIdle`, a 6-thread × 150-close stress, and a model of the app
+    cycle against a camera service that refuses an open while a device is closing: closing on the main thread blocks it for the
+    whole close (root cause reproduced), with the closer 0 ms and no reopen raced a closing device.
+  - `tests/test_regressions.py`: source guards that fail on the design8b code (checked: "MainActivity never releases a camera on
+    the main thread"), plus guards for the harness checks below.
+- Emulator (API 34), new or changed checks:
+  - `D-06-preview-open` is now a gate: Preview tap < 1000 ms on the main thread and no main-thread stall ≥ 2000 ms while Preview
+    opens (design8b: 5262 / 5345 ms). Every Preview window now starts after the camera release (`<id>-camera-release` lines).
+  - `lifecycle` mode (opaque `QaCover` activity = leaving Jammi): L-01 8 leave/return cycles (150 ms to 6.5 s away, every second
+    one behind an injected 5.4 s release), L-01b a burst of 5 cycles 100 ms apart, L-02 leaving 3 s into a take, L-03 4 camera
+    reopens 150 ms apart and 3 page round trips, L-04 two more takes + 3 Preview rounds, L-05 leak check (one open camera, one
+    capture, no failed/timed-out release, no stray video file), L-00 no ANR filed. Each return checks a live picture (not black or
+    flat), exactly one open camera and the main thread.
+  - CAP-03 (flash on frames, exact pts) and CAP-05 (forced stall).
