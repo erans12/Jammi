@@ -215,10 +215,10 @@ assert order==sorted(order), 'release order as before 0.11: session, device, enc
 print('PASS: 0.11 camera release off the main thread (async close, waits before open/Preview/export, texture kept until released)')
 # 0.11 camfix harness: the emulator checks that prove the fix may not quietly disappear.
 qa=(root/'qa/android/QaActivity.java').read_text();wf=(root/'qa/android/Workflow.java').read_text();emu=(root/'qa/android/run-emulator.sh').read_text()
-assert 'boolean flash=started&&sinceStart>=1.5&&flashFrames<3;' in qa and 'sinceStart>=1.5&&sinceStart<1.6;if(flash&&flashNs==0)' not in qa and '"CAP-05-flash-after-stall"' in qa and 'Math.abs(seen-expected)<0.08?"PASS"' in qa, 'CAP-03: the flash is drawn on frames, not in a 100 ms window a stall can skip; same 80 ms pass rule; stall reproduction CAP-05'
+assert 'boolean flash=started&&sinceStart>=1.5&&flashFrames<3;' in qa and 'sinceStart>=1.5&&sinceStart<1.6;if(flash&&flashNs==0)' not in qa and '"CAP-05-flash-after-stall"' in qa and 'double seen=flashPts(file,3.6);' in qa and 'Math.abs(seen-expected)<0.08?"PASS"' in qa, 'CAP-03: the flash is drawn on frames, not in a 100 ms window a stall can skip; same 80 ms pass rule; stall reproduction CAP-05'
 assert 'log("D-06-preview-open", call < 1000 && worst < 2000 ? "PASS" : "FAIL"' in wf, 'D-06 gates the main thread while Preview opens'
 for k in ('"L-01-background-foreground"','"L-01b-burst"','"L-02-recording-interrupted"','"L-03-rapid-reopen"','"L-04b-camera-after-preview"','"L-05-no-leaks"'):
     assert k in wf, 'lifecycle QA check missing: '+k
-assert 'run_mode lifecycle' in emu and 'QA|L-00-no-anr|' in emu and '.QaCover' in (root/'qa/android/AndroidManifest.xml').read_text() and 'QaCover.java' in (root/'qa/android/build-qa.sh').read_text(), 'the lifecycle mode runs on the emulator with its cover activity'
+assert 'static void slowRelease()' in wf and 'getClassName().equals(QaCover.class.getName())){super.startActivityForResult' in qa and 'run_mode lifecycle' in emu and 'QA|L-00-no-anr|' in emu and '.QaCover' in (root/'qa/android/AndroidManifest.xml').read_text() and 'QaCover.java' in (root/'qa/android/build-qa.sh').read_text(), 'the lifecycle mode runs on the emulator with its cover activity'
 print('PASS: camfix harness checks (CAP flash on frames + stall reproduction, D-06 gate, lifecycle mode)')
 

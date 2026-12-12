@@ -240,10 +240,15 @@ final class Workflow {
         if (!waitFor("L-camera-1", 25000, () -> a.cameraReady)) return;
 
         // L-01: leave Jammi and come back; pauses shorter and longer than the emulator's 5.4 s camera release
+        // Odd cycles also queue a 5.4 s job on the camera closer first: the emulator's own release took 0.1-0.8 s in this mode but
+        // 5.2-5.3 s in the design modes (camfix run 49015898711); the closer is serial, so the app's release then waits behind it as
+        // behind a slow camera, and the return must wait for it without blocking the main thread.
         long[] pauses = {300, 2500, 300, 6500, 150, 1200, 300, 4000};
         int good = 0; long worstMain = 0; StringBuilder d = new StringBuilder();
         for (int k = 0; k < pauses.length; k++) {
             MainProbe probe = new MainProbe();
+            boolean slow = k % 2 == 1;
+            if (slow) slowRelease();
             boolean away = cover(true);
             Thread.sleep(pauses[k]);
             boolean back = cover(false);
@@ -252,13 +257,14 @@ final class Workflow {
             long worst = probe.stop(); worstMain = Math.max(worstMain, worst);
             boolean ok = away && back && cam.startsWith("ok") && worst < 2000;
             if (ok) good++;
-            d.append(" #").append(k + 1).append(" away ").append(pauses[k]).append(" ms: ").append(away && back ? "" : "COVER-FAILED ").append(cam).append(", ready after ").append(SystemClock.elapsedRealtime() - t0).append(" ms, main ").append(worst).append(" ms;");
+            d.append(" #").append(k + 1).append(slow ? " (slow release)" : "").append(" away ").append(pauses[k]).append(" ms: ").append(away && back ? "" : "COVER-FAILED ").append(cam).append(", ready after ").append(SystemClock.elapsedRealtime() - t0).append(" ms, main ").append(worst).append(" ms;");
         }
         log("L-01-background-foreground", good == pauses.length ? "PASS" : "FAIL", good + "/" + pauses.length + " cycles: camera back with a live picture, exactly one open camera, main thread never stalled 2 s (worst " + worstMain + " ms; design8b closed the camera in onPause: 5.3-5.4 s):" + d);
 
         // L-01b: a burst of five quick leave/return cycles, then one reopen
         MainProbe burst = new MainProbe();
         boolean covers = true;
+        slowRelease();
         for (int k = 0; k < 5; k++) { covers &= cover(true); Thread.sleep(100); covers &= cover(false); Thread.sleep(100); }
         String camBurst = cameraBack();
         long worstBurst = burst.stop();
@@ -285,9 +291,12 @@ final class Workflow {
             Thread.sleep(800);
             ui(() -> { if (a.sheet != null) a.sheet.dismiss(); });
         }
+        if (onUi(() -> a.recording || a.captureWorking)) { log("L-02b-cleanup", "INFO", "a recording was still running: stopped before the next check"); ui(() -> a.stopAll()); waitQuiet(20000, () -> !a.captureWorking && !a.recording); }
+        if (!waitQuiet(25000, () -> a.cameraReady && !a.active())) log("L-02c-ready", "FAIL", "camera not ready / app busy before the reopen checks: " + message());
 
         // L-03: rapid reopening - four mirror toggles 150 ms apart (each one closes and reopens the camera), then page changes
         MainProbe rapid = new MainProbe();
+        slowRelease();
         for (int k = 0; k < 4; k++) { ui(() -> { a.mirror = !a.mirror; a.save(); a.closeCamera(); a.screen(); }); Thread.sleep(150); }
         String camToggle = cameraBack();
         for (int k = 0; k < 3; k++) { ui(() -> a.go("Projects")); Thread.sleep(200); ui(() -> a.go("Record")); Thread.sleep(200); }
@@ -321,6 +330,9 @@ final class Workflow {
         log("L-05-no-leaks", clean ? "PASS" : "FAIL", "after all cycles: closer idle=" + idle + " (" + stats + "), open cameras " + devices + " (expected 1), live captures " + live + " (expected 1), stray video files " + stray + ", takes " + onUi(() -> a.takes.size()));
         ui(() -> a.stopAll());
     }
+
+    /** Queues a 5.4 s job on the camera closer (as long as the emulator's slowest measured CameraDevice.close()). */
+    static void slowRelease() { VideoCapture.closer.close("qa: slow camera release 5.4 s", () -> SystemClock.sleep(5400)); }
 
     static Set<String> videoFiles(File dir) {
         Set<String> s = new HashSet<>();

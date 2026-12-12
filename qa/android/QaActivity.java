@@ -8,7 +8,7 @@ public class QaActivity extends MainActivity {
  static void log(String id,String status,String msg){Log.i(TAG,"QA|"+id+"|"+status+"|"+msg);}
  static String f(double v){return String.format(Locale.US,"%.2f",v);}
  @Override public void onCreate(Bundle b){super.onCreate(b);out=getExternalFilesDir("qa");out.mkdirs();String mode=getIntent().getStringExtra("mode");if(mode==null)mode="engine";final String m=mode;new Thread(()->{if(m.equals("engine"))runAll();else new Workflow(this).run(m);},"QA").start();}
- @Override public void startActivityForResult(android.content.Intent intent,int code){log("UI-intercept","INFO","app asked to open "+intent.getAction()+" (request "+code+"); the save dialog is skipped in the test");}
+ @Override public void startActivityForResult(android.content.Intent intent,int code){if(intent.getComponent()!=null&&intent.getComponent().getClassName().equals(QaCover.class.getName())){super.startActivityForResult(intent,code);return;}log("UI-intercept","INFO","app asked to open "+intent.getAction()+" (request "+code+"); the save dialog is skipped in the test");}
  void runAll(){
   try{Thread.sleep(2500);}catch(Exception e){}
   step("memory",this::testMemory);
@@ -65,6 +65,8 @@ public class QaActivity extends MainActivity {
 
  // ---------- Capture encoder timing ----------
  static double lum(Bitmap b,int x,int y){int c=b.getPixel(Math.min(b.getWidth()-1,x),Math.min(b.getHeight()-1,y));return (Color.red(c)+Color.green(c)+Color.blue(c))/3.0;}
+ /** Presentation time (s) of the first stored frame whose centre is white, read at each frame's own pts (exact, no sampling grid). -1 if none. */
+ static double flashPts(File video,double toS)throws Exception{MediaExtractor ex=new MediaExtractor();ArrayList<Long> pts=new ArrayList<>();try{ex.setDataSource(video.getAbsolutePath());for(int i=0;i<ex.getTrackCount();i++)if(ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME).startsWith("video/")){ex.selectTrack(i);break;}while(true){long t=ex.getSampleTime();if(t<0)break;pts.add(t);ex.advance();}}finally{ex.release();}Collections.sort(pts);MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(video.getAbsolutePath());for(long t:pts){if(t>toS*1e6)break;Bitmap b=r.getFrameAtTime(t,MediaMetadataRetriever.OPTION_CLOSEST);if(b==null)continue;double v=lum(b,b.getWidth()/2,b.getHeight()/2);b.recycle();if(v>200)return t/1e6;}}finally{r.release();}return -1;}
  static double flashTime(File video,double fromS,double toS)throws Exception{return flashTime(video,fromS,toS,-1,-1);}
  static double flashTime(File video,double fromS,double toS,int px,int py)throws Exception{MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(video.getAbsolutePath());for(double t=fromS;t<=toS;t+=1.0/60){Bitmap b=r.getFrameAtTime((long)(t*1e6),MediaMetadataRetriever.OPTION_CLOSEST);if(b==null)continue;double v=lum(b,px<0?b.getWidth()/2:px,py<0?b.getHeight()/2:py);b.recycle();if(v>200)return t;}}finally{r.release();}return -1;}
  /** 0.11 camfix (CAP-03 FAIL in design8b run 48799726535): the flash used to be a 100 ms time window (1.5-1.6 s after start). That run's
@@ -72,7 +74,9 @@ public class QaActivity extends MainActivity {
   * and "expected" became minus the encoder's first frame time, i.e. minus the emulator's uptime (-96689 ms; the step ran ~95-97 s after
   * boot), and the file rightly held no white frame. The encoder was not at fault. The flash is now the first 3 frames drawn from 1.5 s
   * on, whatever the timing, and its expected file time comes from the first flash frame's own presentation time. The pass rule is
-  * unchanged (found, |error| < 80 ms). CAP-05 repeats the run with a forced stall across the old window. */
+  * unchanged (found, |error| < 80 ms). CAP-05 repeats the run with a forced stall across the old window. The flash is found at each
+  * stored frame's own pts (flashPts): the 1/60 s scan with OPTION_CLOSEST returns the frame NEAREST to t, so after a long gap it
+  * reports the flash half a gap early (camfix run 49015898711: -94 ms after a 195 ms gap, expected matched the flash frame's pts). */
  void testCaptureEncoder()throws Exception{
   Object[] r=encoderRun(new File(out,"capture-encoder.mp4"),false);CaptureEncoder enc=(CaptureEncoder)r[0];long startNs=(Long)r[1];
   log("CAP-01-encoder-finish",(Boolean)r[2]?"PASS":"FAIL","CaptureEncoder.finish()="+r[2]+" failure="+enc.failure+" frames submitted="+r[3]+" file="+(((File)r[4]).length()/1024)+" KiB");
@@ -95,7 +99,7 @@ public class QaActivity extends MainActivity {
    if(lastSwap!=0)maxSubmitGap=Math.max(maxSubmitGap,mono-lastSwap);lastSwap=mono;drawn++;
    if(stall&&!stalled&&sinceStart>=1.40&&sinceStart<1.5){stalled=true;long until=startNs+1620000000L;stallMs=Math.max(0,(until-System.nanoTime())/1000000);if(stallMs>0)Thread.sleep(stallMs);}else try{Thread.sleep(25);}catch(Exception e){}}
   egl.close();boolean ok=enc.finish();
-  double expected=flashNs==0?Double.NaN:(flashNs-enc.firstFrameNs)/1e9;double seen=flashTime(file,0,3.6);
+  double expected=flashNs==0?Double.NaN:(flashNs-enc.firstFrameNs)/1e9;double seen=flashPts(file,3.6);
   String status=flashFrames==0||seen<0?"FAIL":Math.abs(seen-expected)<0.08?"PASS":stall?"FAIL":"WARN";
   String detail=(flashFrames==0?"the test drew no flash frame; ":"flash expected at "+f(expected*1000)+" ms after the stored first frame, found in file at "+f(seen*1000)+" ms (error "+f((seen-expected)*1000)+" ms, one frame = 33 ms); ")
    +"flash frames drawn "+flashFrames+" (the old 100 ms window rule: "+oldRuleFrames+")"+(stall?", stall "+stallMs+" ms, design8b failure reproduced by the old rule: "+(stalled&&oldRuleFrames==0?"yes":"no"):"")
