@@ -75,6 +75,8 @@ final class Workflow {
             else if (mode.equals("e2e2")) phase2();
             else if (mode.equals("legacy")) legacy();
             else if (mode.startsWith("design")) design();
+            else if (mode.equals("multitake")) multiTake(4000);
+            else if (mode.equals("multitake7")) multiTake(7000);
         } catch (Throwable t) {
             StringWriter w = new StringWriter();
             t.printStackTrace(new PrintWriter(w));
@@ -243,6 +245,18 @@ final class Workflow {
         export("E2E-08", takes);
         completion("E2E-08b");
         diagnostics("E2E-08d");
+    }
+
+    // A/B (camfix QA runs 4/5, takes 3/4 of the lifecycle mode lost their video): four takes in a row on a 4-slot stage, each
+    // checked, with no leave/return and no camera stress; identical harness code on design8b (5d71ca4) and camfix
+    void multiTake(long ms) throws Exception {
+        ui(() -> { a.countIn = 1; a.newProject(); a.sceneSlots = 4; a.sceneCuts = SceneLayout.equal(4); a.save(); a.screen(); });
+        if (!waitFor("M-camera-0", 25000, () -> a.cameraReady)) return;
+        for (int n = 1; n <= 4; n++) {
+            recordTake(n, ms);
+            checkTake(n - 1);
+            if (!waitFor("M-camera-" + n, 25000, () -> a.cameraReady)) return;
+        }
     }
 
     void recordTake(int n, long ms) throws Exception { recordTake(n, ms, false); }
