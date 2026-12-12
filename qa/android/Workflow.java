@@ -235,7 +235,10 @@ final class Workflow {
         Set<String> filesBefore = videoFiles(dir);
         ui(() -> { a.countIn = 1; a.newProject(); a.sceneSlots = 4; a.sceneCuts = SceneLayout.equal(4); a.save(); a.screen(); });
         if (!waitFor("L-camera-0", 25000, () -> a.cameraReady)) return;
-        recordTake(1, 4000);
+        // Takes last 7 s from 'recording' (5.5 s of performance), as in the e2e mode. The 4 s takes used up to camfix run 6 left
+        // 0.7-2.2 s of video once the emulator's microphone set-up had run (0.3-1.8 s): takes 3/4 lost their video in runs 4/5, and
+        // the same harness lost take 3's video on design8b too (A/B runs 49026343948 / 49026346694; with 7 s takes 8/8 valid on both)
+        recordTake(1, 7000);
         checkTake(0);
         if (!waitFor("L-camera-1", 25000, () -> a.cameraReady)) return;
 
@@ -318,10 +321,10 @@ final class Workflow {
         log("L-03-rapid-reopen", camToggle.startsWith("ok") && camPages.startsWith("ok") && worstRapid < 2000 ? "PASS" : "FAIL", "4 camera reopens 150 ms apart: " + camToggle + "; 3 page round trips: " + camPages + "; longest main-thread stall " + worstRapid + " ms; " + VideoCapture.closer.stats());
 
         // L-04: two more takes after the stress (multi-take), each checked; then Preview -> close -> camera, three rounds
-        recordTake(3, 4000);
+        recordTake(3, 7000);
         checkTake(2);
         if (!waitFor("L-camera-3", 25000, () -> a.cameraReady)) return;
-        recordTake(4, 4000);
+        recordTake(4, 7000);
         checkTake(3);
         if (!waitFor("L-camera-4", 25000, () -> a.cameraReady)) return;
         // Preview shows the takes that have a picture; a take without video is already a FAIL (E2E-04) and must not also fail the
