@@ -3,6 +3,9 @@
 | What | Where |
 |---|---|
 | Last working release (backup) | commit `e4b1e6d`, branch `claude/backup-0.10.1-working`, CI tag `v0.10.1-build16` (APK sha256 `ab27842398e1105f82b7184df86aa9b2e344d3e24edd25868c47beda88b9c2ca`, versionCode 26) |
+| Camera-release fix test build (0.11 camfix) | branch `claude/camera-lifecycle`, release `v0.11.0-camfix1-build35`, versionCode 45 (APK sha256 `06327229e36d98d6f1eb206c96350153fd58e0f8bb2c5d60db351c973349ff7c`): design8b plus the camera released off the main thread (RELEASE_0.11.0-camfix1.md) |
+| Rollback for camfix1 → design8b | branch `claude/rollback-design8b` (= checkpoint 5d71ca4, version raised only, commit 65ccf9c), release `v0.11.0-design8b-rollback1-build36`, versionCode 46 (APK sha256 `e0dc413ff6a3bb0a2e7eddf62d517355dbc0dcba689b696de793668b8952de8e`) |
+| design8b checkpoint (untouched) | branch `claude/checkpoint-design8b` = 5d71ca4 |
 | Redesign test build | branch `claude/redesign-minimal`, release `v0.11.0-design8b-build33`, versionCode 43 (APK sha256 `38829903a3042d16f6e840c4062aa9afbddc3303227d531c60c6c25ae8abbb57`, commit 5d71ca4): camera-first stage (full-width 9:16 camera, overlaid controls), 8 solid function colours, dark disabled keys over the camera |
 | design8 (superseded by design8b) | release `v0.11.0-design8-build31`, versionCode 41 (commit 51e5ad7): same as design8b except that disabled keys over the camera turned light grey while recording |
 | design7 (bold colours, checkpoint) | release `v0.11.0-design7-build29`, versionCode 39 (sha256 `c88fb2a1…d511a`); branch `claude/checkpoint-design7` (d8fc986) |
@@ -24,17 +27,29 @@ which is the 0.10.1 code. Any later redesign build must use versionCode 45 or hi
 Going back from design8b to design7 the same way would need design7's code rebuilt with versionCode 45 (not built; the checkpoint
 branch `claude/checkpoint-design7` holds it).
 
+**After installing camfix1 (45):** going back to design8b means installing `v0.11.0-design8b-rollback1-build36` (46, design8b code).
+rollback9 (44, 0.10.1 code) is then lower and would be refused; going back to 0.10.1 from 45/46 needs the 0.10.1 code rebuilt with
+versionCode 47 or higher (not built; branch `claude/rollback-0.10.1` holds it). The next camfix/redesign build must use 47 or higher.
+
 ## Data compatibility
 The redesign changes UI code only. The project JSON format is unchanged (no new or renamed keys); the redesign adds
 only UI preferences (`mixCustom`, `tempoCustom`, `sceneCustom`, `exportCustom`, `takeCustom`), which 0.10.1 ignores.
 Original recordings are never rewritten.
 
 ## Procedure on the phone
+From camfix1 (45) back to design8b: do not uninstall; download `Jammi-0.11.0-design8b-rollback1.apk` from the release
+`v0.11.0-design8b-rollback1-build36`, open it → "Update"; open Jammi, open a project and press Play.
+
+From design8b (43) back to 0.10.1:
 1. Do not uninstall Jammi.
 2. Download `Jammi-0.10.1-rollback9.apk` from the release `v0.10.1-rollback9-build34` and open it → "Update".
 3. Open Jammi: all projects are listed; open one and press Play.
 
 ## Verified
-`qa/android/run-emulator.sh` part 3 installs the release-signed APKs 39 → 43 → 44 (design7 → design8b → rollback9) with `adb install -r` on the
+camfix: `qa/android/upgrade-tags.txt` = 43 → 45 → 46 (design8b → camfix1 → design8b-rollback1), same checks as below (emulator runs listed
+in RELEASE_0.11.0-camfix1.md). The CI build of each APK checks the certificate and the package; `git diff 5d71ca4 claude/rollback-design8b`
+shows only the version strings.
+
+design8b: `qa/android/run-emulator.sh` part 3 installs the release-signed APKs 39 → 43 → 44 (design7 → design8b → rollback9) with `adb install -r` on the
 emulator and checks that `firstInstallTime` is unchanged, that a 1 MB recording file keeps its md5, that the
 project file remains, and that the app starts; it also confirms that installing 43 over 44 is refused.
