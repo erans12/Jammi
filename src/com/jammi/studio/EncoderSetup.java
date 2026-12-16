@@ -28,6 +28,11 @@ final class EncoderSetup {
         return f;
     }
 
+    /** Sprint 4K: the H.264 encoder that accepts this size at 30 fps and its target bitrate, or null when none does. */
+    static String encoderFor(int w, int h) {
+        try { return new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(base(w, h, VideoSpec.bitrate(w, h), 30)); } catch (Exception e) { return null; }
+    }
+
     /** Bitrate mode the device's H.264 encoder supports for this size: "CBR", "VBR" or "default" (neither can be requested). */
     static String mode(int w, int h) {
         try {

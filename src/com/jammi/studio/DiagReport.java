@@ -205,6 +205,7 @@ final class DiagReport {
     static String cameras(Context c) throws Exception {
         StringBuilder s = new StringBuilder();
         CameraManager cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+        boolean encoder4k = EncoderSetup.encoderFor(3840, 2160) != null;
         for (String id : cm.getCameraIdList()) {
             CameraCharacteristics ch = cm.getCameraCharacteristics(id);
             Integer facing = ch.get(CameraCharacteristics.LENS_FACING), level = ch.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL), orient = ch.get(CameraCharacteristics.SENSOR_ORIENTATION), ts = ch.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
@@ -217,7 +218,21 @@ final class DiagReport {
             s.append("   1920x1080 for video: ").append(fhd).append(" · AE fps ranges ").append(Arrays.toString(ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)))
                 .append(" · video stabilisation ").append(Arrays.toString(ch.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)))
                 .append(" · OIS ").append(Arrays.toString(ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION))).append("\n");
+            // Sprint P1: what this camera streams for video (16:9, >= 720 lines, top fps), genuine 4K, and its image-processing modes.
+            if (map != null) {
+                int[][] video = VideoCapture.sizeTable(map, android.media.MediaRecorder.class), view = VideoCapture.sizeTable(map, android.graphics.SurfaceTexture.class);
+                String missing = CaptureSize.why4kMissing(video, encoder4k);
+                int[] pv = CaptureSize.largest(view, 1080, false);
+                s.append("   video 16:9 ").append(VideoCapture.videoSizes(video)).append("\n   4K recording: ").append(missing == null ? "available (3840x2160 at 30 fps)" : "not available: " + missing)
+                    .append(" · preview up to ").append(pv == null ? "?" : pv[0] + "x" + pv[1]).append("\n");
+            }
+            s.append("   noise reduction ").append(Arrays.toString(ch.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)))
+                .append(" · edge ").append(Arrays.toString(ch.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)))
+                .append(" · tonemap ").append(Arrays.toString(ch.get(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES)))
+                .append(" · AF ").append(Arrays.toString(ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)))
+                .append(" · pixel array ").append(ch.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)).append("\n");
         }
+        s.append("H.264 encoder for 3840x2160 at 30 fps: ").append(encoder4k ? EncoderSetup.encoderFor(3840, 2160) : "none").append("\n");
         return s.toString();
     }
 

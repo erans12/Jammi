@@ -50,6 +50,10 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
     /** 0.10.1: frames and time while the clock runs (playback/recording), separate from the idle overlay. */
     volatile int activeFrames = 0;
     volatile long activeMs = 0, activeSince = -1;
+    /** Sprint P1: playback after every visible take shows a picture (start-up excluded), frames whose picture lags its target by more than two video frames, and the longest gap between drawn frames. */
+    volatile int steadyFrames = 0, lateFrames = 0;
+    volatile long steadyMs = 0, steadySince = -1, worstLateMs = 0, worstGapMs = 0;
+    String steadyFps() { long ms = steadyMs + (steadySince >= 0 ? SystemClock.elapsedRealtime() - steadySince : 0); return ms < 500 ? "n/a" : String.valueOf(Math.round(steadyFrames * 10000.0 / ms) / 10.0); }
     String activeFps() { long ms = activeMs + (activeSince >= 0 ? SystemClock.elapsedRealtime() - activeSince : 0); return ms < 500 ? "n/a" : String.valueOf(Math.round(activeFrames * 10000.0 / ms) / 10.0); }
     String timing() { int n = Math.max(1, framesDrawn); return String.format(java.util.Locale.US, "decode %.1f ms, draw %.1f ms, swap %.1f ms per frame", decodeNs / 1e6 / n, drawNs / 1e6 / n, swapNs / 1e6 / n); }
     private final Object lock = new Object();
@@ -123,7 +127,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
         if (t != null) try { t.join(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (t != null && t.isAlive()) Diag.log("composition", "close-timeout", "mode", mode, "ms", since(), "status", status);
         if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
-        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "activeFrames", activeFrames, "activeFps", activeFps(), "idleFrames", framesDrawn - activeFrames, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "latchWaits", latchWaits, "status", status);
+        Diag.log("composition", "visuals-closed", "mode", mode, "ms", since(), "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "activeFrames", activeFrames, "activeFps", activeFps(), "steadyFrames", steadyFrames, "steadyFps", steadyFps(), "lateFrames", lateFrames, "worstLateMs", worstLateMs, "worstGapMs", worstGapMs, "idleFrames", framesDrawn - activeFrames, "timing", timing(), "unchangedSkipped", idleFrames, "seeks", seeks, "decoderErrors", decoderErrors, "latchWaits", latchWaits, "status", status);
     }
 
     private void run() {
@@ -176,7 +180,7 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
             long[] lastShown = new long[live.length], lastMoveMs = new long[live.length];
             int stallReports = 0;
             java.util.Arrays.fill(lastShown, Long.MIN_VALUE);
-            long lastHeld = 0, lastDrawnMs = Long.MIN_VALUE;
+            long lastHeld = 0, lastDrawnMs = Long.MIN_VALUE, lastSteadyDraw = 0;
             int lastW = -1, lastH = -1;
             int idleReports = 0;
             while (!closed) {
@@ -228,6 +232,9 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 }
                 long t1 = System.nanoTime();
                 decodeNs += t1 - t0;
+                boolean allShown = active;
+                for (int i = 0; i < live.length && allShown; i++) if (live[i] != null && wantUs[i] != Long.MIN_VALUE && !live[i].hasImage) allShown = false;
+                if (allShown && steadySince < 0) steadySince = frameStart; else if (!allShown && steadySince >= 0) { steadyMs += frameStart - steadySince; steadySince = -1; }
                 if (!changed && framesDrawn > 0) { idleFrames++; Thread.sleep(33); continue; }
                 lastDrawnMs = ms; lastW = w; lastH = h;
                 GLES20.glViewport(0, 0, w, h);
@@ -259,7 +266,16 @@ final class StageCompositor implements TextureView.SurfaceTextureListener {
                 swapNs += System.nanoTime() - t2;
                 framesDrawn++;
                 if (active) activeFrames++;
-                if (framesDrawn % 150 == 0 && (!overlay || idleReports++ < 3)) Diag.log("composition", "visual-sync", "mode", mode, "sessionMs", ms, "positions", java.util.Arrays.toString(positions()), "seeks", seeks, "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing());
+                if (steadySince >= 0) {
+                    steadyFrames++;
+                    long now = SystemClock.elapsedRealtime();
+                    if (lastSteadyDraw > 0) worstGapMs = Math.max(worstGapMs, now - lastSteadyDraw);
+                    lastSteadyDraw = now;
+                    long late = 0;
+                    for (int i = 0; i < live.length; i++) if (live[i] != null && wantUs[i] != Long.MIN_VALUE && live[i].shownPts >= 0) late = Math.max(late, (wantUs[i] - live[i].shownPts) / 1000);
+                    if (late > 66) { lateFrames++; worstLateMs = Math.max(worstLateMs, late); }
+                } else lastSteadyDraw = 0;
+                if (framesDrawn % 150 == 0 && (!overlay || idleReports++ < 3)) Diag.log("composition", "visual-sync", "mode", mode, "sessionMs", ms, "steadyFps", steadyFps(), "lateFrames", lateFrames, "positions", java.util.Arrays.toString(positions()), "seeks", seeks, "frames", framesDrawn, "fps", Math.round(framesDrawn * 10000.0 / Math.max(1, since())) / 10.0, "timing", timing());
                 long spent = SystemClock.elapsedRealtime() - frameStart;
                 if (spent < 33) Thread.sleep(33 - spent);
             }
