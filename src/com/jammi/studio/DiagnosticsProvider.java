@@ -31,18 +31,26 @@ public final class DiagnosticsProvider extends ContentProvider {
         return f;
     }
 
-    @Override public boolean onCreate() { return true; }
+    @Override public boolean onCreate() { Diag.init(getContext().getFilesDir()); return true; }
+
+    /** 0.11 sprint: which app read which report and how large it was, so an empty file at the receiver can be traced. */
+    static void logAccess(String op, String caller, File f) { Diag.log("app", "diagnostics-provider", "op", op, "caller", caller, "file", f.getName(), "bytes", f.length()); }
+
+    String caller() { try { String p = getCallingPackage(); return p == null ? "?" : p; } catch (RuntimeException e) { return "?"; } }
 
     @Override public String getType(Uri uri) { return "text/plain"; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (mode != null && !mode.equals("r")) throw new SecurityException("read-only");
-        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        File f = file(uri);
+        logAccess("open", caller(), f);
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
         File f;
-        try { f = file(uri); } catch (FileNotFoundException e) { return null; }
+        try { f = file(uri); } catch (FileNotFoundException e) { Diag.log("app", "diagnostics-provider", "op", "query", "caller", caller(), "error", String.valueOf(e)); return null; }
+        logAccess("query", caller(), f);
         String[] cols = projection == null ? new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE} : projection;
         MatrixCursor c = new MatrixCursor(cols, 1);
         Object[] row = new Object[cols.length];

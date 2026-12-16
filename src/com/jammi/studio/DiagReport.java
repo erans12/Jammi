@@ -87,8 +87,14 @@ final class DiagReport {
         section(h, "Session and takes");
         h.append(snap.text);
         safe(h, () -> takes(c, snap.takes));
-        section(h, "Problems (" + DiagText.count(log, DiagText::isProblem) + " in the log, newest last)");
-        for (String l : DiagText.newest(log, DiagText::isProblem, clipboard ? 25 : 60)) h.append(DiagText.readable(l, zone)).append('\n');
+        // 0.11 sprint: this app session (since the last "app start") apart from older sessions, so old errors are not read as new ones.
+        int start = DiagText.sessionStart(log);
+        List<String> earlier = log.subList(0, start), current = log.subList(start, log.size());
+        String since = current.isEmpty() ? "?" : DiagText.readable(current.get(0), zone).split("  ")[0];
+        section(h, "Problems (this app session: " + DiagText.count(current, DiagText::isProblem) + ", since " + since + ", newest last)");
+        for (String l : DiagText.newest(current, DiagText::isProblem, clipboard ? 25 : 200)) h.append(DiagText.readable(l, zone)).append('\n');
+        section(h, "Problems from earlier app sessions (" + DiagText.count(earlier, DiagText::isProblem) + " in the log, newest last)");
+        for (String l : DiagText.newest(earlier, DiagText::isProblem, clipboard ? 10 : 60)) h.append(DiagText.readable(l, zone)).append('\n');
         section(h, "Preview / playback timeline (newest last)");
         for (String l : DiagText.newest(log, DiagText::isPreviewTimeline, clipboard ? 60 : 150)) h.append(DiagText.readable(l, zone)).append('\n');
         section(h, "Camera");
@@ -107,8 +113,10 @@ final class DiagReport {
         safe(h, () -> logcat(clipboard ? 120 : 500));
 
         StringBuilder tail = new StringBuilder();
-        section(tail, "Jammi diagnostics log (" + log.size() + " events, newest last)");
-        for (String l : log) tail.append(DiagText.readable(l, zone)).append('\n');
+        section(tail, "Jammi diagnostics log of earlier app sessions (" + earlier.size() + " events, newest last)");
+        for (String l : earlier) tail.append(DiagText.readable(l, zone)).append('\n');
+        section(tail, "Jammi diagnostics log (this app session: " + current.size() + " events since " + since + ", newest last)");
+        for (String l : current) tail.append(DiagText.readable(l, zone)).append('\n');
         tail.append("===== end of report =====\n");
         return clipboard ? DiagText.fit(h.toString(), tail.toString(), CLIPBOARD_CHARS) : h + tail.toString();
     }

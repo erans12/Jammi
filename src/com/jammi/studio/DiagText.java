@@ -64,6 +64,36 @@ final class DiagText {
 
     static String reportName(long timeMs) { return "Jammi-diagnostics-" + timeMs + ".txt"; }
 
+    /** File name for Save diagnostics in Downloads/Jammi: readable local date and time, never two equal names a second apart. */
+    static String savedName(long timeMs, TimeZone zone) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US);
+        f.setTimeZone(zone);
+        return "Jammi-diagnostics-" + f.format(new Date(timeMs)) + ".txt";
+    }
+
+    /**
+     * Share reports to delete before a new one is written: every file that is not a report, and the reports beyond the
+     * {@code keep} newest. A share target may read its file after Jammi made the next report (0.11 sprint: every older
+     * report was deleted at each share, so a late reader got nothing).
+     */
+    static List<String> staleReports(List<String> names, int keep) {
+        ArrayList<String> reports = new ArrayList<>(), stale = new ArrayList<>();
+        for (String n : names) if (safeReportName(n)) reports.add(n); else stale.add(n);
+        reports.sort((x, y) -> Long.compare(reportTime(y), reportTime(x)));
+        for (int i = keep; i < reports.size(); i++) stale.add(reports.get(i));
+        return stale;
+    }
+
+    static long reportTime(String name) {
+        try { return Long.parseLong(name.substring("Jammi-diagnostics-".length(), name.length() - 4)); } catch (RuntimeException e) { return 0; }
+    }
+
+    /** Index of the first line of the current app session (the last "app start" event); 0 when the log has none. */
+    static int sessionStart(List<String> lines) {
+        for (int i = lines.size() - 1; i >= 0; i--) if (area(lines.get(i)).equals("app") && event(lines.get(i)).equals("start")) return i;
+        return 0;
+    }
+
     /** The beginning of a report, cut at a line end, for the message body of a share (the full report is attached). */
     static String firstLines(String text, int maxChars) {
         if (text.length() <= maxChars) return text;

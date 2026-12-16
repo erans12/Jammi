@@ -914,6 +914,58 @@ final class Workflow {
         // The emulator's host clipboard bridge rejects clips over ~48 KB ("ClipboardPipe: guest clipboard size too large") and the read-back fails;
         // that is the emulator, not the app, so it is reported as INFO and must be checked on the phone.
         log(id + "-diagnostics-copy", copied ? "PASS" : emulatorPipe ? "INFO" : "FAIL", "Copy diagnostics put the report on the clipboard: " + copied + (emulatorPipe ? " (emulator clipboard bridge refuses large clips; app reported success; verify on the phone)" : "") + "; message: " + message());
+        saveChecks(id);
+    }
+
+    /**
+     * 0.11 sprint P0: diagnostics files were empty on the phone. Presses Save diagnostics for real (MediaStore Downloads, no dialog),
+     * finds the stored file through MediaStore as any file manager would, and reads it back; then drives the folder-dialog save path
+     * (onActivityResult) with a stored destination and checks every byte, and checks that a lost source never reports success.
+     */
+    void saveChecks(String id) throws Exception {
+        long since = System.currentTimeMillis() - 2000;
+        ui(() -> a.saveDiagnostics());
+        boolean done = waitQuiet(60000, () -> !a.diagWorking && message().startsWith("Diagnostics saved") || message().startsWith("Downloads refused"));
+        String msg = message();
+        android.content.ContentResolver cr = a.getContentResolver();
+        String name = "?", head = "", tail = ""; long size = -1, read = 0;
+        android.net.Uri found = null;
+        try (android.database.Cursor c = cr.query(android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), new String[]{android.provider.MediaStore.Downloads._ID, android.provider.MediaStore.Downloads.DISPLAY_NAME, android.provider.MediaStore.Downloads.SIZE, android.provider.MediaStore.Downloads.RELATIVE_PATH}, android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE 'Jammi-diagnostics-%' AND " + android.provider.MediaStore.Downloads.DATE_ADDED + " >= ?", new String[]{String.valueOf(since / 1000)}, android.provider.MediaStore.Downloads.DATE_ADDED + " DESC")) {
+            if (c != null && c.moveToFirst()) { found = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), c.getLong(0)); name = c.getString(3) + c.getString(1); size = c.getLong(2); }
+        }
+        if (found != null) {
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            try (InputStream in = cr.openInputStream(found)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) all.write(b, 0, n); }
+            String text = all.toString("UTF-8"); read = all.size();
+            head = text.substring(0, Math.min(40, text.length())).replace('\n', ' '); tail = text.substring(Math.max(0, text.length() - 30)).replace('\n', ' ');
+        }
+        boolean ok = done && msg.startsWith("Diagnostics saved") && found != null && read == size && read > 20000 && head.startsWith("===== Jammi diagnostics report") && tail.contains("===== end of report =====");
+        log(id + "-diagnostics-save", ok ? "PASS" : "FAIL", "Save diagnostics stored " + name + ": MediaStore size " + size + ", read back " + read + " bytes, starts '" + head + "', ends '" + tail + "'; message: " + msg);
+        if (found != null) try { cr.delete(found, null, null); } catch (Exception ignored) {}
+        // Folder-dialog path (MP4/WAV/ZIP and the diagnostics fallback): the destination a document picker would return.
+        File source = new File(a.getCacheDir(), "qa-save-source.bin");
+        byte[] data = new byte[3 * 1024 * 1024 + 17]; new java.util.Random(11).nextBytes(data);
+        try (FileOutputStream o = new FileOutputStream(source)) { o.write(data); }
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "qa-save-" + System.currentTimeMillis() + ".bin");
+        v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Jammi");
+        android.net.Uri dest = cr.insert(android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+        // a longer older file at the destination must be truncated, not left with a stale tail
+        try (OutputStream o = cr.openOutputStream(dest)) { o.write(new byte[data.length + 4096]); }
+        ui(() -> { a.pendingExport = source; a.onActivityResult(11, android.app.Activity.RESULT_OK, new android.content.Intent().setData(dest)); });
+        waitQuiet(30000, () -> !a.exporting && (message().startsWith("Saved ·") || message().startsWith("Save failed")));
+        String m2 = message();
+        ByteArrayOutputStream back = new ByteArrayOutputStream();
+        try (InputStream in = cr.openInputStream(dest)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) back.write(b, 0, n); }
+        boolean same = java.util.Arrays.equals(back.toByteArray(), data);
+        log(id + "-save-dialog-path", same && m2.startsWith("Saved ·") ? "PASS" : "FAIL", "picked destination holds " + back.size() + " of " + data.length + " bytes (identical " + same + ", older longer file truncated " + (back.size() == data.length) + "); message: " + m2);
+        // Lost source (activity recreated while the dialog was open, before 0.11 sprint): must report failure, never "Saved".
+        ui(() -> { a.pendingExport = null; a.onActivityResult(11, android.app.Activity.RESULT_OK, new android.content.Intent().setData(dest)); });
+        waitQuiet(15000, () -> !a.exporting && (message().startsWith("Saved ·") || message().startsWith("Save failed")));
+        String m3 = message();
+        log(id + "-save-lost-source", m3.startsWith("Save failed") && m3.contains("missing") ? "PASS" : "FAIL", "save with no source file reports: " + m3);
+        try { cr.delete(dest, null, null); } catch (Exception ignored) {}
+        source.delete();
     }
 
     static void visible(android.view.View v, StringBuilder out) {
