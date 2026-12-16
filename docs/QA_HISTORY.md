@@ -310,3 +310,27 @@ AudioTrack pointer for getPosition()". `stopAll()` stops the input and the playb
 read after Stop was dropped — but the take was registered as "Partial" (no Keep sheet; a Retake that ends this way is archived instead of
 replacing the old take). It is the only occurrence in the 47 emulator job logs saved during the 0.10/0.11 work (they show only part of
 each run's diagnostics, so others may have been missed); the camera fix does not touch this code or the stop order.
+
+### 0.11 engine stabilization sprint (sprint1, versionCode 47, branch `claude/nifty-pasteur-jk3moj`, not on main)
+
+| Run | Branch = commit | Result | Notes |
+|---|---|---|---|
+| 49849098859 | qa/sprint-1 = a17912f (diagnostics fix) | 126 PASS, 1 FAIL | Save checks E2E-08d/11d/14d PASS (96–165 KB read back identical; picker path 3 MB identical; a lost source gives "Save failed … missing"). FAIL L-02: emulator take timing (below). |
+| 49856651579 | qa/sprint-2 = e456a02 (+ clean audio, Bluetooth timing, audio evidence) | 127 PASS, 0 FAIL | No crash, no ANR. The in-take offset fields work (`offsetEndMs`, `offsetDriftMs`, `offsetRangeMs`). |
+| 49859911685 | qa/sprint-3 = e291945 (+ 4K/camera evidence, release strings, docs) | 126 PASS, 1 FAIL | Upgrade chain PASS: UPG-00 design8b (43) → UPG-01 sprint1 (47) → UPG-02 rollback2 (48), first install time unchanged, project and take md5 kept, app alive; downgrade refused (INFO). No FATAL, no ANR. FAIL E2E-04-take4-video: emulator take timing (below). |
+
+**Emulator take timing (L-02 on sprint-1, E2E-04-take4-video on sprint-3).** Both are the documented "emulator takes need time" trap,
+not a capture regression:
+- sprint-3 Take 4: `recordTake(4, 7000)` stops 5.5 s after `recording` turns true (1.5 s + 7000 − 3000 ms). The video started about
+  1.4 s after `recording` (microphone set-up; `capture video-started` 6.46 s after Take 3's `registered`, stop 4.07 s after that).
+- The encoder held 23 idle frames (`prerollFrames` 23, 2.3–4.6 s at the emulator's 5–10 fps) but wrote only 20 frames in all. A used
+  preroll writes every held frame (`lastPts` starts at −1), so it was dropped, which happens only when its keyframe is 3 s or more older
+  than Record. The file therefore starts at the next keyframe: 20 frames, 1939 ms, lead −2047 ms, against
+  3.52 s of audio (the check wants video ≥ 60 % of the audio).
+- Capture size was "1080p asked, 1920x1080 (1080p)", genuine, preview 1920x1080: the same 1920x1080 as in every earlier run
+  (qa/sprint-1 and -2 probes). The Dev-only HQ processing toggle is off by default; `CaptureEncoder` and the encoder format are unchanged
+  in the sprint (`EncoderSetup` only gained the `encoderFor` lookup).
+- The emulator virtual microphone and output clocks are not locked to each other: `offsetDriftMs` of 14–334 ms per take on the
+  emulator is not device evidence. The phone value is the measurement to read.
+- Product note (unchanged since 0.10): a take whose camera idled more than 3 s before Record starts at the next keyframe. On a
+  30 fps phone with a 1 s keyframe interval this costs at most about 1 s; not measured on the phone.

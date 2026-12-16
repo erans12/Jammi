@@ -109,7 +109,13 @@ camera evidence, 14a024b version.
   - The FAIL is L-02: the take left 3 s in had 10 video frames, and the harness wants 15.
   - The video started 2.25 s before leaving; the emulator camera runs at 5–10 fps and the encoder waits for a keyframe.
   - This is the documented "emulator takes need time" trap. Capture code is unchanged in that commit.
-- Emulator runs of the later commits and the upgrade chain 43 → 47 → 48: see docs/QA_HISTORY.md.
+- Emulator, qa/sprint-2 = e456a02, run 49856651579: 127 PASS, 0 FAIL (clean audio, Bluetooth timing, audio evidence).
+- Emulator, qa/sprint-3 = e291945 (the code of this build), run 49859911685: 126 PASS, 1 FAIL.
+  - Upgrade chain PASS: design8b (43) → sprint1 (47) → rollback2 (48) installed over each other; first install time, project and
+    take md5 kept; downgrade refused (INFO).
+  - The FAIL is E2E-04-take4-video: the same emulator take timing as L-02 (the video started about 1.4 s after recording began and
+    4.1 s before stop; the preroll keyframe was ≥ 3 s old and dropped: 1.9 s of video against 3.5 s of audio). Capture size, encoder and processing defaults are
+    unchanged. Details: docs/QA_HISTORY.md.
 
 ## Not verified on the phone (all of the above)
 1. Save diagnostics · TXT on the Redmi: the file in Downloads/Jammi is not empty and matches Copy.
