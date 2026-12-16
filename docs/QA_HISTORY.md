@@ -318,9 +318,10 @@ each run's diagnostics, so others may have been missed); the camera fix does not
 | 49849098859 | qa/sprint-1 = a17912f (diagnostics fix) | 126 PASS, 1 FAIL | Save checks E2E-08d/11d/14d PASS (96–165 KB read back identical; picker path 3 MB identical; a lost source gives "Save failed … missing"). FAIL L-02: emulator take timing (below). |
 | 49856651579 | qa/sprint-2 = e456a02 (+ clean audio, Bluetooth timing, audio evidence) | 127 PASS, 0 FAIL | No crash, no ANR. The in-take offset fields work (`offsetEndMs`, `offsetDriftMs`, `offsetRangeMs`). |
 | 49859911685 | qa/sprint-3 = e291945 (+ 4K/camera evidence, release strings, docs) | 126 PASS, 1 FAIL | Upgrade chain PASS: UPG-00 design8b (43) → UPG-01 sprint1 (47) → UPG-02 rollback2 (48), first install time unchanged, project and take md5 kept, app alive; downgrade refused (INFO). No FATAL, no ANR. FAIL E2E-04-take4-video: emulator take timing (below). |
+| 49866069371 | qa/sprint-4 = 4f16334 (app code identical to e291945 and to the signed build 14a024b; docs only) | 123 PASS, 1 FAIL | Repeat of sprint-3. E2E-04 takes 1–4 PASS (take 4: 65 frames, 5919 ms). Upgrade chain 43 → 47 → 48 PASS again. No FATAL, no ANR. Save E2E-08d/11d/14d PASS (104–176 KB read back identical); the 3 clipboard read-backs are INFO (63–117 KB clips, emulator bridge). FAIL L-02: 14 frames (needs 15), 1190 ms of video for a take left 3 s in: the same preroll drop as below. |
 
-**Emulator take timing (L-02 on sprint-1, E2E-04-take4-video on sprint-3).** Both are the documented "emulator takes need time" trap,
-not a capture regression:
+**Emulator take timing (L-02 on sprint-1 and sprint-4, E2E-04-take4-video on sprint-3).** All are the documented "emulator takes need
+time" trap, not a capture regression; with the same code, sprint-3 failed E2E-04 and passed L-02, sprint-4 the other way round:
 - sprint-3 Take 4: `recordTake(4, 7000)` stops 5.5 s after `recording` turns true (1.5 s + 7000 − 3000 ms). The video started about
   1.4 s after `recording` (microphone set-up; `capture video-started` 6.46 s after Take 3's `registered`, stop 4.07 s after that).
 - The encoder held 23 idle frames (`prerollFrames` 23, 2.3–4.6 s at the emulator's 5–10 fps) but wrote only 20 frames in all. A used
@@ -332,5 +333,10 @@ not a capture regression:
   in the sprint (`EncoderSetup` only gained the `encoderFor` lookup).
 - The emulator virtual microphone and output clocks are not locked to each other: `offsetDriftMs` of 14–334 ms per take on the
   emulator is not device evidence. The phone value is the measurement to read.
+- The same drop before the sprint: a saved camfix-branch emulator log (camfix code, before any sprint change) has a take with
+  `prerollFrames` 24 and `framesWritten` 20. Takes with a dropped preroll in the saved e2e dumps: camfix logs 1 of 34, sprint runs
+  2 of 32 (sprint-1 and sprint-3). The L-02 take is not in those dumps; its 10 / 14 frames in 1045 / 1190 ms fit the same drop.
+- Why it flips on the emulator: the encoder asks for a keyframe every 1 s at 30 fps (`KEY_I_FRAME_INTERVAL` 1, 30 frames); at the
+  emulator's 5–10 fps that is a keyframe every 3–6 s, so whether the newest one is under 3 s old at Record is close to chance.
 - Product note (unchanged since 0.10): a take whose camera idled more than 3 s before Record starts at the next keyframe. On a
   30 fps phone with a 1 s keyframe interval this costs at most about 1 s; not measured on the phone.

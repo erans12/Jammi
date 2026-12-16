@@ -116,6 +116,9 @@ camera evidence, 14a024b version.
   - The FAIL is E2E-04-take4-video: the same emulator take timing as L-02 (the video started about 1.4 s after recording began and
     4.1 s before stop; the preroll keyframe was ≥ 3 s old and dropped: 1.9 s of video against 3.5 s of audio). Capture size, encoder and processing defaults are
     unchanged. Details: docs/QA_HISTORY.md.
+- Emulator, qa/sprint-4 = 4f16334 (same app code, docs only), run 49866069371: 123 PASS, 1 FAIL. E2E-04 takes 1–4 and the upgrade
+  chain PASS. The FAIL is L-02 (14 frames, needs 15): the same emulator preroll drop, which also appears in a camfix log from before
+  the sprint.
 
 ## Not verified on the phone (all of the above)
 1. Save diagnostics · TXT on the Redmi: the file in Downloads/Jammi is not empty and matches Copy.
