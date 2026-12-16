@@ -24,7 +24,7 @@ final class LiveMixer {
 
         default float reverb() { return 0; }
 
-        /** Jammi Smart Mix: when true the mixer adds position pan, balance gain, clean-up and room. */
+        /** Jammi Smart Mix: when true the mixer adds position pan and a static balance gain (nothing else). */
         default boolean smart() { return false; }
 
         default float smartPan() { return 0; }
@@ -39,7 +39,6 @@ final class LiveMixer {
     final Source[] tracks;
     final Pcm[] audio;
     final float[] gains, pans;
-    final SmartMix.Chain[] chains;
     final StudioAudio bus = new StudioAudio();
     float left, right;
     int bpm = 90;
@@ -49,9 +48,7 @@ final class LiveMixer {
         audio = new Pcm[tracks.length];
         gains = new float[tracks.length];
         pans = new float[tracks.length];
-        chains = new SmartMix.Chain[tracks.length];
         for (int i = 0; i < tracks.length; i++) {
-            if (tracks[i].smart()) chains[i] = new SmartMix.Chain(tracks[i].loudnessLufs(), tracks[i].noiseFloorDb());
             audio[i] = tracks[i].audio();
             gains[i] = targetGain(tracks[i]);
             pans[i] = targetPan(tracks[i]);
@@ -80,14 +77,13 @@ final class LiveMixer {
             long index = frame - t.offsetMs() * 48L;
             Pcm pcm = audio[k];
             if (index < 0 || index >= pcm.length() || gains[k] == 0) continue;
-            float raw = pcm.get((int) index);
-            if (chains[k] != null) raw = chains[k].process(raw);
-            float value = raw * gains[k];
+            float value = pcm.get((int) index) * gains[k];
             // Constant-power pan normalised to unity in the centre (+3 dB on one side when hard panned).
             double angle = (pans[k] + 1) * Math.PI / 4;
             sumL += value * (float) (Math.cos(angle) * Math.sqrt(2));
             sumR += value * (float) (Math.sin(angle) * Math.sqrt(2));
-            float amountSend = Math.max(0, Math.min(1, Math.max(t.reverb(), chains[k] != null ? SmartMix.ROOM_SEND : 0)));
+            // Only the musician's own reverb setting feeds the reverb bus (no automatic room since the 0.11 sprint).
+            float amountSend = Math.max(0, Math.min(1, t.reverb()));
             if (amountSend > 0) send += value * amountSend;
         }
         bus.bpm = bpm;

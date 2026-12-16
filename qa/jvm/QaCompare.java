@@ -287,9 +287,14 @@ public class QaCompare {
         // per-track send level and type follows the master preset
         LiveMixer a = new LiveMixer(new LiveMixer.Source[]{src(noise, 1, 0, 0)}), b = new LiveMixer(new LiveMixer.Source[]{src(noise, 1, 0, 1)});
         double sd = 0, sw = 0;
-        for (int i = 0; i < n; i++) { a.render(i, "Dry", 0); b.render(i, "Dry", 0); if (i > R * 3) { sd += a.left * a.left; sw += (b.left - a.left) * (b.left - a.left); } }
+        // Natural (Room) at master amount 0: only the per-track send reaches the reverb (0.11 sprint: Dry is dry, sends are silent there).
+        for (int i = 0; i < n; i++) { a.render(i, "Room", 0); b.render(i, "Room", 0); if (i > R * 3) { sd += a.left * a.left; sw += (b.left - a.left) * (b.left - a.left); } }
         double send = 10 * Math.log10(sw / sd);
         rec("B7c-track-send-level", send >= -6 && send <= 0, "per-track reverb send at 100 %: return " + f(send) + " dB re dry (target -6..0; 0.9.6 was -17)");
+        LiveMixer dryA = new LiveMixer(new LiveMixer.Source[]{src(noise, 1, 0, 0)}), dryB = new LiveMixer(new LiveMixer.Source[]{src(noise, 1, 0, 1)});
+        boolean dryExact = true;
+        for (int i = 0; i < n + R; i++) { dryA.render(i, "Dry", 1); dryB.render(i, "Dry", 1); dryExact &= dryA.left == dryB.left && dryA.right == dryB.right; }
+        rec("B7f-dry-is-dry", dryExact, "Dry with a 100 % track send and master effect 100 %: " + (dryExact ? "bit-identical to the dry track, no tail" : "REVERB HEARD") + " (design8b fed sends into the Room reverb)");
         short[] imp = new short[R * 5];
         imp[R] = 20000; // preset already settled for 1 s, as in normal use
         double[] irH = new double[R * 3];

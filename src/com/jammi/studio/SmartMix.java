@@ -1,20 +1,21 @@
 package com.jammi.studio;
 
 /**
- * Jammi Smart Mix: a non-destructive per-take chain computed from what Jammi knows about each take, applied
- * inside {@link LiveMixer} so the combined preview, overdub monitoring and the export sound the same.
+ * Jammi Smart Mix: static mix decisions computed from what Jammi knows about each take, applied inside
+ * {@link LiveMixer} so the combined preview, overdub monitoring and the export sound the same.
  *
  *  - Position: gentle pan from the take's place in the picture (at most +-30 %).
- *  - Balance: static gain toward the median loudness of all takes (at most +-6 dB).
- *  - Clean-up: 2nd-order 70 Hz high-pass (rumble, DC), and only when hiss is within 40 dB of the music a soft downward expander
- *    (1:1.6, at most 6 dB, slow release) that lowers hiss between phrases without gating.
- *  - Control: a light 1.6:1 soft-knee compressor that only touches peaks well above the take's own level.
- *  - Space: a small shared room send.
- * Every stage is static gain or slow and smooth; no spectral processing, so no metallic artefacts.
+ *  - Balance: one static gain per take toward the median loudness of all takes (at most +-6 dB).
+ *
+ * Nothing else. Until the 0.11 sprint Smart Mix also ran a "clean-up" chain on every take (70 Hz high-pass,
+ * a downward expander that lowered hiss between phrases, a 1.6:1 compressor) and a 12 % room-reverb send.
+ * The expander is noise reduction and pumped decaying notes; the owner's rule is no noise reduction and no
+ * automatic processing. Smart Mix now never filters, compresses, expands or adds reverb: the take keeps the
+ * sound the microphone delivered, and effects only come from what the musician chooses in Mix.
  */
 final class SmartMix {
-    static final float MAX_PAN = 0.3f, ROOM_SEND = 0.12f;
-    static final double MAX_BALANCE_DB = 6, MIN_SNR_DB = 40, MAX_EXPANSION_DB = 6;
+    static final float MAX_PAN = 0.3f;
+    static final double MAX_BALANCE_DB = 6;
 
     /** Pan from the slot centre in screen coordinates (-1 left .. 1 right), scaled to +-MAX_PAN. */
     static float pan(float[] cuts, int slot, boolean shared, int slots) {
@@ -92,60 +93,5 @@ final class SmartMix {
         for (int i = 0; i < loudness.length; i++)
             if (Double.isFinite(loudness[i])) out[i] = Math.max(-MAX_BALANCE_DB, Math.min(MAX_BALANCE_DB, median - loudness[i]));
         return out;
-    }
-
-    /** Per-track processing chain. */
-    static final class Chain {
-        private final double b0, b1, b2, a1, a2; // 70 Hz Butterworth high-pass
-        private double z1, z2;
-        private final boolean expand;
-        private final float expandBelow, compressAbove; // linear RMS thresholds (16-bit units)
-        private final float detect = (float) (1 - Math.exp(-1 / (0.020 * 48000)));
-        private final float attack = (float) (1 - Math.exp(-1 / (0.008 * 48000)));
-        private final float release = (float) (1 - Math.exp(-1 / (0.200 * 48000)));
-        private float meanSquare, reductionDb;
-        float lastReductionDb;
-
-        /**
-         * @param loudnessLufs take loudness (sets the compressor threshold relative to the take)
-         * @param noiseFloorDb take noise floor in dBFS (10th percentile of 100 ms RMS); NaN when unknown
-         */
-        Chain(double loudnessLufs, double noiseFloorDb) {
-            double w = Math.tan(Math.PI * 70 / 48000), q = Math.sqrt(0.5), norm = 1 / (1 + w / q + w * w);
-            b0 = norm; b1 = -2 * norm; b2 = norm;
-            a1 = 2 * (w * w - 1) * norm; a2 = (1 - w / q + w * w) * norm;
-            double level = Double.isFinite(loudnessLufs) ? loudnessLufs : -23;
-            // Noise matters relative to the music (mastering raises both): expand only when hiss is within 40 dB.
-            expand = Double.isFinite(noiseFloorDb) && noiseFloorDb > -85 && level - noiseFloorDb < MIN_SNR_DB
-                    && level - noiseFloorDb > 15; // a floor within 15 dB of the music is music without pauses, not noise
-            expandBelow = (float) (32768 * Math.pow(10, (Double.isFinite(noiseFloorDb) ? noiseFloorDb : -90) / 20 + 8 / 20.0));
-            compressAbove = (float) (32768 * Math.pow(10, (level + 9) / 20));
-        }
-
-        boolean expanding() { return expand; }
-
-        float process(float x) {
-            double y = b0 * x + z1;
-            z1 = b1 * x - a1 * y + z2;
-            z2 = b2 * x - a2 * y;
-            if (Math.abs(z1) < 1e-15) z1 = 0;
-            if (Math.abs(z2) < 1e-15) z2 = 0;
-            float v = (float) y;
-            meanSquare += detect * (v * v - meanSquare);
-            if (meanSquare < 1e-12f) meanSquare = 0;
-            float rms = (float) Math.sqrt(meanSquare);
-            float target = 0;
-            if (expand && rms < expandBelow) {
-                double under = 20 * Math.log10(expandBelow / Math.max(1e-3f, rms));
-                target = (float) Math.min(MAX_EXPANSION_DB, under * 0.6); // 1:1.6 below threshold, capped
-            } else if (rms > compressAbove) {
-                double over = 20 * Math.log10(rms / compressAbove);
-                target = (float) (over * (1 - 1 / 1.6)); // 1.6:1 on peaks only
-            }
-            reductionDb += (target - reductionDb) * (target > reductionDb ? attack : release);
-            if (Math.abs(reductionDb) < 1e-6f) reductionDb = 0;
-            lastReductionDb = reductionDb;
-            return reductionDb == 0 ? v : v * (float) Math.exp(-reductionDb * 0.11512925);
-        }
     }
 }

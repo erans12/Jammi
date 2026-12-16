@@ -1,7 +1,8 @@
 package com.jammi.studio;
 
 /**
- * Master bus shared by live playback and export. Unity gain: "Dry" passes audio through bit-exactly; level
+ * Master bus shared by live playback and export. Unity gain: "Dry" passes audio through bit-exactly, per-track
+ * reverb sends included (0.11 sprint: they used to feed the Room reverb even in Dry); level
  * control and peak safety live in {@link TruePeakLimiter} / {@link Mastering}, not here.
  *
  * Effects: an 8-line feedback-delay-network reverb (Room / Hall, also fed by per-track sends), a tempo
@@ -16,7 +17,7 @@ final class StudioAudio {
     final Compressor glue = new Compressor();
     final Shelf warmLowL = Shelf.low(220, 2.5), warmLowR = Shelf.low(220, 2.5);
     final Shelf warmHighL = Shelf.high(4500, -3), warmHighR = Shelf.high(4500, -3);
-    float wet, roomWeight, hallWeight, echoWeight, warmWeight;
+    float wet, roomWeight, hallWeight, echoWeight, warmWeight, sendWeight;
     float left, right;
     int bpm = 90;
 
@@ -35,6 +36,9 @@ final class StudioAudio {
         hallWeight = smooth(hallWeight, isHall);
         echoWeight = smooth(echoWeight, "Echo".equals(preset));
         warmWeight = smooth(warmWeight, "Warm".equals(preset));
+        // Dry is dry: per-track sends are heard with any space preset and silenced in Dry (starts at 0, so a Dry
+        // render never contains reverb, not even in its first milliseconds).
+        sendWeight = smooth(sendWeight, !"Dry".equals(preset));
 
         float l = inLeft, r = inRight;
         if (warmWeight > 1e-4f) {
@@ -45,7 +49,8 @@ final class StudioAudio {
         }
         float mono = (inLeft + inRight) * .5f;
         // Per-track sends use the room the master preset suggests (Hall when Hall is chosen).
-        float sendHall = send * hallWeight, sendRoom = send - sendHall;
+        float live = send * sendWeight;
+        float sendHall = live * hallWeight, sendRoom = live - sendHall;
         float roomIn = sendRoom + mono * wet * roomWeight, hallIn = sendHall + mono * wet * hallWeight;
         if (roomIn != 0 || room.active()) {
             room.process(roomIn);
