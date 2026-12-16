@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (currently 26 / 0.10.1), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (sprint branch: 47 / 0.11.0-sprint1), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
@@ -72,12 +72,12 @@ edits. Don't reformat whole files, because that destroys reviewable diffs.
 |---|---|
 | UI, state, orchestration, persistence | `MainActivity` (screens built in code; sheets: Scene, Mix, Microphone, Metronome, Export, Sync; `Take` model; `save()/load()` JSON with `AtomicFile`) |
 | Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform; 0.11 `closeAsync`), `CameraCloser` (0.11 camfix: serial background camera release, `whenIdle`/`awaitIdle`), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
-| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `Storage` (limits) |
+| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `OutputKeepAlive` (sprint: one silent Bluetooth stream while on screen; calibration stream epoch), `Storage` (limits) |
 | Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
 | Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
 | Composition | `Composition` (shared geometry), `SceneLayout`, `StageCompositor` (0.10 live preview / overlay: one TextureView + GL context, one MediaCodec decoder per take through `SessionExport.drawClip`, clocked by the AudioTrack position; review letterboxes the 9:16 export frame), `SessionVisuals` (0.9.x MediaPlayer preview, now only the automatic fallback when GL fails), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder; size/limit/watermark from `ExportPlan`), `VideoExport` (single take), `BlendColor`, `Watermark` (Free-tier GPU mark) |
-| Video quality / export plans | `EncoderSetup` (capture + export H.264: CBR where supported, High profile, BT.709 export tags, logged fallback), `VideoSpec` (target bitrates; measured bitrate/fps/dropped frames, pure Java), `ExportPlan` (480p/720p/1080p/4K, Free/Premium/Developer-test tier without billing, size estimate, pure Java) |
-| Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`, crash handler), `DiagReport` (report builder), `DiagText` (pure-Java helpers, JVM-tested), `DiagnosticsProvider` (private read-only share). Copy / Share diagnostics at the top of the Export sheet and in Microphone & sync; Save diagnostics · TXT at the bottom of Export |
+| Video quality / export plans | `CaptureSize` (sprint: 720p/1080p/genuine-4K stream choice, pure Java), `EncoderSetup` (capture + export H.264: CBR where supported, High profile, BT.709 export tags, logged fallback), `VideoSpec` (target bitrates; measured bitrate/fps/dropped frames, pure Java), `ExportPlan` (480p/720p/1080p/4K, Free/Premium/Developer-test tier without billing, size estimate, pure Java) |
+| Diagnostics | `Diag` (JSON lines to `files/diagnostics.log` + logcat tag `JammiDiag`, crash handler), `DiagReport` (report builder), `DiagText` (pure-Java helpers, JVM-tested), `DiagnosticsProvider` (private read-only share), `FileCheck` (sprint: every saved file is read back and compared). Copy / Share diagnostics at the top of the Export sheet and in Microphone & sync; Save diagnostics · TXT at the bottom of Export |
 
 ## Build and test
 
@@ -164,5 +164,13 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
 - **Stop order:** `stopAll()` flushes the AudioTrack before the capture thread logs its summary; measure monitoring health
   during the take, never from after-stop values.
 - **Camera look:** store exposure/ISO/WB only after AE and AWB converged; it is reused with AE/AWB off for the whole scene.
+- **Bluetooth output delay changes per stream** (sprint): the earbuds' own delay, which AudioTrack timestamps do not report, is set
+  when a Bluetooth stream starts. Two Headphone sync measurements 23 s apart on Redmi Buds 6 Play: −5.9 / +77.7 ms. A calibration is
+  exact only for the stream it was measured in: `OutputKeepAlive` keeps one stream running while on screen, `calibrationEpochs` +
+  `calibrationState` flag stale ones. `tests/test_musical_alignment.py` simulates the whole timeline with the app's timing classes.
+- **No automatic processing** (sprint): Smart Mix is a static balance and pan only (it used to high-pass, expand = noise reduction,
+  compress and add room); "Dry" is bit-exact even with reverb sends set. Don't add processing the user did not choose.
+- **Saved files must be read back** (sprint): the owner's exported diagnostics were empty while the clipboard worked. Every delivery
+  path writes with "wt", syncs, reads back and compares (`FileCheck`), and logs `file-saved` / `file-save-failed`.
 - **Bluetooth headset microphones** run in 16 kHz voice-call mode, which is a protocol limit. Recommend
   the phone microphone for music.

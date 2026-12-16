@@ -2,6 +2,8 @@
 
 | What | Where |
 |---|---|
+| Sprint test build (0.11 sprint1) | branch `claude/nifty-pasteur-jk3moj`, release `v0.11.0-sprint1-build37`, versionCode 47 (APK sha256 `5949e7666dac436a067006ddb3467576f4382b1226dfababb3df923388f62da7`): camfix1 plus the engine sprint (RELEASE_0.11.0-sprint1.md) |
+| Rollback for sprint1 → design8b | branch `claude/rollback-design8b-2` (= rollback1 65ccf9c + version raised, commit 5574eae; app code = design8b 5d71ca4), release `v0.11.0-design8b-rollback2-build38`, versionCode 48 (APK sha256 `eb0f447c211eac19921c71b0d62339d77e57d0824d8919f3d7c76bdcd828c364`) |
 | Last working release (backup) | commit `e4b1e6d`, branch `claude/backup-0.10.1-working`, CI tag `v0.10.1-build16` (APK sha256 `ab27842398e1105f82b7184df86aa9b2e344d3e24edd25868c47beda88b9c2ca`, versionCode 26) |
 | Camera-release fix test build (0.11 camfix) | branch `claude/camera-lifecycle`, release `v0.11.0-camfix1-build35`, versionCode 45 (APK sha256 `06327229e36d98d6f1eb206c96350153fd58e0f8bb2c5d60db351c973349ff7c`): design8b plus the camera released off the main thread (RELEASE_0.11.0-camfix1.md) |
 | Rollback for camfix1 → design8b | branch `claude/rollback-design8b` (= checkpoint 5d71ca4, version raised only, commit 65ccf9c), release `v0.11.0-design8b-rollback1-build36`, versionCode 46 (APK sha256 `e0dc413ff6a3bb0a2e7eddf62d517355dbc0dcba689b696de793668b8952de8e`) |
@@ -30,6 +32,10 @@ branch `claude/checkpoint-design7` holds it).
 **After installing camfix1 (45):** going back to design8b means installing `v0.11.0-design8b-rollback1-build36` (46, design8b code).
 rollback9 (44, 0.10.1 code) is then lower and would be refused; going back to 0.10.1 from 45/46 needs the 0.10.1 code rebuilt with
 versionCode 47 or higher (not built; branch `claude/rollback-0.10.1` holds it). The next camfix/redesign build must use 47 or higher.
+
+**After installing sprint1 (47):** going back means installing `v0.11.0-design8b-rollback2-build38` (48, design8b code). camfix1 (45)
+and rollback1 (46) are then lower and would be refused. The next build must use versionCode 49 or higher. The sprint adds only
+preferences (`captureQuality`, `devAudioSource` values, `devCameraHq`), which design8b ignores; the project JSON is unchanged.
 
 ## Data compatibility
 The redesign changes UI code only. The project JSON format is unchanged (no new or renamed keys); the redesign adds
