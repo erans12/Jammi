@@ -25,6 +25,16 @@ final class Mastering {
 
     static final class Plan {
         double inputLufs, inputTruePeakDb, loudPeakDb, loudWindowDb, gainDb, expectedLufs;
+        /** Filled while the mastered stream is read (sprint diagnostics): how much the limiter really did. */
+        volatile long framesOut, limitedFrames, limited3dbFrames;
+        volatile float limiterMinGain = 1;
+
+        String limiterSummary() {
+            return String.format(java.util.Locale.US, "limiter: %.2f %% of frames below -1 dB, %.2f %% below -3 dB, deepest %.1f dB",
+                    framesOut == 0 ? 0 : 100.0 * limitedFrames / framesOut, framesOut == 0 ? 0 : 100.0 * limited3dbFrames / framesOut,
+                    20 * Math.log10(Math.max(1e-6, limiterMinGain)));
+        }
+
         public String toString() {
             return String.format(java.util.Locale.US, "in %.1f LUFS / %.1f dBTP, gain %+.1f dB -> ~%.1f LUFS",
                     inputLufs, inputTruePeakDb, gainDb, expectedLufs);
@@ -89,6 +99,11 @@ final class Mastering {
                     fed++;
                     limiter.process(frame[0] * gain, frame[1] * gain);
                     if (fed <= TruePeakLimiter.LATENCY) continue;
+                    float g = limiter.gain;
+                    if (g < 0.891f) plan.limitedFrames++;
+                    if (g < 0.708f) plan.limited3dbFrames++;
+                    if (g < plan.limiterMinGain) plan.limiterMinGain = g;
+                    plan.framesOut++;
                     destination[n * 2] = quantize(limiter.left);
                     destination[n * 2 + 1] = quantize(limiter.right);
                     n++;
