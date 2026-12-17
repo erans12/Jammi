@@ -167,3 +167,30 @@ Not verified on the phone. Phone acceptance (needs a signed build, versionCode 4
 1. New jam, 77 BPM, Click on, default levels (Click 80 %, Previous takes 100 %): the click is clearly audible at a normal phone volume.
 2. Overdub a guitar take on a guitar take: the click stays audible over the previous take; no pumping or distortion on the beats.
 3. Repeat the clap measurement (Headphone sync first, default levels): Take 2 − Take 1 within about 10 ms.
+
+## Phone test of 0.11.0-click1 (versionCode 49, run #39, commit 2bd4686), 2026-12-17 15:39-15:51
+
+Install: release asset of run #39 (tag `v0.11.0-click1-build39` → 2bd4686), SHA-256 `7011ce7d…40e2b8` = release digest, certificate
+C2C351FC…471877 (keytool), `adb install -r` over 47; firstInstallTime 2026-11-15 kept; all 5 projects listed; app log `version 0.11.0-click1`.
+
+Session "Session Dec 17 · 15:43", 77 BPM, default levels (Click 80 %, Previous takes 100 %), Redmi Buds 6 Play, phone microphone,
+two guitar takes. Headphone sync −7.125 ms (spread 0.49 ms, 32 samples), both takes "same stream as the measurement (epoch 3)".
+
+| | Take 1 | Take 2 (overdub) |
+|---|---|---|
+| Length, loudness | 67.5 s, −20.2 LUFS | 64.4 s, −17.9 LUFS |
+| Input | clean | **ceiling-clip** (129 flat tops at −5.5 dBFS; the known device ceiling, not the click) |
+| Headphone limiter (`limiterMinDb`) | 0 dB | **0 dB** with the louder click over take 1 |
+| `backingTrimDb` | 0 | 0 |
+| Underruns | 0 | 1, at 0 ms (stream start) |
+| Alignment drift | −0.01 ms | +0.44 ms |
+
+Owner (by ear): **levels reasonable** (A and B acceptable with the defaults). **Sync:** take 1 felt on the metronome; take 2 felt less on it.
+
+Timing measurement from the original audio (ZIP `Jammi-original-takes-click1.zip`, trim 208295 / 211106 frames): **inconclusive**.
+Guitar attacks lock only weakly to the 77 BPM grid (phase strength 0.05-0.16 of 1, against near-1 for claps), so the per-beat offset
+cannot be read reliably. The dominant periodicity of the attacks is 153.2/min in take 1 (eighths at 76.6 BPM, on tempo) and 147.8/min
+in take 2 (eighths at 73.9 BPM): a hint that take 2 ran slower than the click, consistent with the owner's feeling, but not proof.
+Nothing in the log points to an app timing fault in take 2 (same calibration stream, drift +0.44 ms, no underruns after the start).
+
+Not verified: the take 2 timing in ms. Next: the clap measurement with the default levels (checklist item 3), which measures reliably.
