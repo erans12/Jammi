@@ -340,3 +340,8 @@ time" trap, not a capture regression; with the same code, sprint-3 failed E2E-04
   emulator's 5–10 fps that is a keyframe every 3–6 s, so whether the newest one is under 3 s old at Record is close to chance.
 - Product note (unchanged since 0.10): a take whose camera idled more than 3 s before Record starts at the next keyframe. On a
   30 fps phone with a 1 s keyframe interval this costs at most about 1 s; not measured on the phone.
+
+**Phone test of sprint1 (2026-12-17, Redmi Note 15 Pro+, Redmi Buds 6 Play): see docs/PHONE_TEST_0.11.0-sprint1.md.** Checks 1, 2, 5
+and 7 PASS; 3 PASS in the log (same-stream calibration, drift < 0.3 ms) but the owner hears the click too quiet, take 1 too loud while
+overdubbing, and click-to-take-1 timing better than before yet not exact; 4 no audible difference, controls clumsy; 6 front camera 4K
+blocked with its reason (seen), rear camera 4K available (diagnostics only). Compare sources: only Raw (UNPROCESSED) clips at −5.5 dBFS.
