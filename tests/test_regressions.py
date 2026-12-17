@@ -225,3 +225,23 @@ assert '--- take endings ($1) ---' in emu, 'the emulator log names every take en
 assert 'static void slowRelease()' in wf and 'getClassName().equals(QaCover.class.getName())){super.startActivityForResult' in qa and 'run_mode lifecycle' in emu and 'QA|L-00-no-anr|' in emu and '.QaCover' in (root/'qa/android/AndroidManifest.xml').read_text() and 'QaCover.java' in (root/'qa/android/build-qa.sh').read_text(), 'the lifecycle mode runs on the emulator with its cover activity'
 print('PASS: camfix harness checks (CAP flash on frames + stall reproduction, D-06 gate, lifecycle mode)')
 
+# sync1 stop race (camfix run 49021305509: "Unable to retrieve AudioTrack pointer for getPosition()", take saved as Partial):
+# the playback thread released the shared AudioTrack before unpublishing it while the capture thread read it after Stop.
+import re as _re
+assert main.count('output=null') == 2 and main.count('synchronized(outputLock){if(output==at)output=null;}') == 2, 'every unpublish of the shared output happens under outputLock'
+for owner, marker in (('playback', 'synchronized(outputLock){if(output==at)output=null;}if(at!=null){try{at.stop();}catch(Exception e){}at.release();}'),
+                      ('calibration', 'synchronized(outputLock){if(output==at)output=null;}if(ar!=null)')):
+    assert marker in main, owner + ': the shared output is unpublished before it is stopped and released'
+cal = main[main.index('synchronized(outputLock){if(output==at)output=null;}if(ar!=null)'):]
+assert cal.index('synchronized(outputLock){if(output==at)output=null;}') < cal.index('at.release()'), 'calibration: unpublish before release'
+reads = _re.findall(r'(.{40})AudioTrack (\w+)=output;', main)
+capture = method(main, ' void capture(')
+for pre, name in reads:
+    if (pre + 'AudioTrack ' + name + '=output;') in capture:
+        assert pre.endswith('synchronized(outputLock){'), 'capture thread reads the shared output only inside outputLock: ' + pre + name
+assert sum(1 for pre, n in reads if (pre + 'AudioTrack ' + n + '=output;') in capture) == 3, 'the three capture-thread reads of output (alignment, monitor check, summary) are all guarded'
+print('PASS: shared AudioTrack unpublished under a lock before release; capture-thread reads guarded (stop race)')
+# sync1 D4: "Previous takes" (and Headphones overall) carried over from the last project into a New jam
+nj = method(main, ' void newProject(')
+assert 'backingLevel=1;' in nj and 'headphoneLevel=1;' in nj, 'New jam resets the headphone balance'
+print('PASS: New jam starts with Previous takes and Headphones overall at 100 %')

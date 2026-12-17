@@ -20,25 +20,26 @@ def guard(ok,why):
 # The simulation below repeats these exact formulas; if the app changes them the simulation must change too.
 for f,why in [
  ('long frame=pos+i,source=frame-prefix+MonitorMix.LATENCY+startFrame;','playback loop: backing sample = output frame - prefix (+ limiter look-ahead)'),
- ('long clickOrigin=warmup;','playback loop: the click grid starts after the warm-up'),
+ ('long clickOrigin=warmup-startFrame;','playback loop: the click grid starts after the warm-up, on the take timeline (sync1 D2: minus the play-from position; recording plays from 0)'),
  ('long clickFrame=frame+MonitorMix.LATENCY-clickOrigin;','playback loop: click sample = output frame - warm-up (+ look-ahead)'),
  ('final long warmup=monitored?RATE/2:0,prefix=warmup+(metroOn&&metroCountIn?ClickTrack.beatFrame(beatsPerBar,bpm):0);','capture: prefix = warm-up + one count-in bar'),
  ('trim=Math.max(0,TransportTiming.trimFrames(inputZero,outputZero,prefix)+correction);','capture: trim = (outputZero-inputZero)*R + prefix + correction'),
  ('completed=Pcm.map(journal.pcm,trim);','capture: the take starts at the trim (original PCM untouched)'),
- ('long predicted=Math.round((estimate.outputZero()-estimate.inputZero())*RATE/1e9);correction=LatencyProbe.measure(recorded,predicted);','calibration: correction = acoustic delay beyond the timestamps'),
+ ('long predicted=Math.round((estimate.outputZero()-estimate.inputZero())*RATE/1e9);LatencyProbe.Result r;try{r=LatencyProbe.analyze(recorded,predicted);','calibration: correction = acoustic delay beyond the timestamps (sync1: one probe = eight chirps)'),
+ ('correction=r.correction;if(!syncChecking)break;','calibration: the probe\'s correction is the one stored (wired, USB and phone outputs: one probe)'),
  ('if(verifiedCalibrations.contains(key))correction=getPreferences(0).getInt(key,0);','capture: only a correction measured in this app session is applied'),
 ]:
     guard(f in main,why)
 # Bluetooth stream continuity (OutputKeepAlive) wiring.
-guard('keepAlive.stop("Jammi left the screen");super.onPause();' in main,'keep-alive: released when Jammi leaves the screen')
-guard('foreground=true;keepOutputWarm("resume");' in main,'keep-alive: started when Jammi returns')
+guard('if(left<=0){keepAlive.stop("Jammi left the screen");return;}' in main and 'protected void onStop(){' in main,'keep-alive: released when Jammi leaves the screen (sync1: onStop, unless Jammi\'s own picker or share sheet is in front)')
+guard('foreground=true;ownUiUntilMs=0;keepOutputWarm("resume");' in main,'keep-alive: started when Jammi returns')
 guard('keepOutputWarm("devices added");' in main and 'keepOutputWarm("devices removed");' in main,'keep-alive: follows Bluetooth connects and disconnects')
 guard('keepOutputWarm("headphones chosen");' in main and 'keepOutputWarm("microphone changed");' in main,'keep-alive: follows the chosen headphones and microphone')
-guard('if(!foreground||headsetMic){keepAlive.stop(' in main,'keep-alive: never runs with the headset (call) microphone')
+guard('if(headsetMic){keepAlive.stop("headset microphone selected");return;}' in main,'keep-alive: never runs with the headset (call) microphone')
 guard('calibrationEpochs.put(measuredRoute,measuredEpoch);' in main and 'keepAlive.holds(device,streamEpoch)?streamEpoch:-1' in main,'calibration: records the Bluetooth stream it was measured in (only if the stream lasted the whole measurement)')
 guard('calibrationState=calibrationState(heard,key);' in main and '"calibration",calibrationState,"trimMs"' in main and '"calibration",calibrationState,"keepAliveEpochAtStop"' in main,'capture: logs whether the calibration is from the current Bluetooth stream')
-guard('staleSync?"Saved · Bluetooth restarted since Headphone sync · measure again for exact timing"' in main,'take saved: says when Bluetooth restarted since the measurement')
-guard('Measure again for exact timing.",14,TALLY)' in main,'Headphone sync sheet: flags a stale Bluetooth measurement')
+guard('staleSync||unverifiedSync?(syncStreamKept&&!captureSyncStream.isEmpty()?"Saved · timing unverified · run Headphone sync now and this take is re-timed":"Saved · timing unverified · Bluetooth restarted · measure again, then adjust it in Timing")' in main,'take saved: says when its timing is unverified (sync1: also without a settled calibration) and how to fix it')
+guard('box.addView(text(syncStateText(device)+(ready?"":"\\n"+syncReasonText(device)),15,ready?GOOD:TALLY));' in main,'Headphone sync sheet: shows the sync state and why a Bluetooth measurement is not trusted (sync1)')
 guard('"offsetDriftMs",offsetLastMs-timingClock.offsetMs()' in main and 'Diag.log("capture","clock-moved"' in main,'capture: logs whether the reported output-input offset moved during the take')
 guard('return running && d != null && d.getId() == deviceId && calibrationEpoch == epoch && epoch > 0;' in keep,'keep-alive: a measurement is current only in the same running stream to the same device')
 guard('setUsage(AudioAttributes.USAGE_MEDIA)' in keep and 'short[] silence = new short[' in keep and 'requestAudioFocus' not in keep,'keep-alive: silent media stream, never takes audio focus')

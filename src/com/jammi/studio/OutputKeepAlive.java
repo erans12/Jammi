@@ -17,7 +17,8 @@ import android.media.AudioTrack;
  * through the same stream state as the measurement.
  *
  * {@link #epoch} changes whenever the stream (re)starts; a calibration measured in another epoch is "stale" for
- * Bluetooth. Silence only: never audible, never requests audio focus, released when Jammi leaves the screen.
+ * Bluetooth. Silence only: never audible, never requests audio focus, released when Jammi leaves the screen (sync1: not
+ * while Jammi's own save picker or share sheet is in front, for at most 10 min; MainActivity.onStop decides).
  */
 final class OutputKeepAlive {
     private AudioTrack track;
@@ -30,6 +31,12 @@ final class OutputKeepAlive {
     volatile String lastStop = "never started";
     /** Start and stop run here, one at a time: never on the main thread (stop waits up to 300 ms for the writer). */
     private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "Jammi-bt-keepalive-control"));
+
+    /** sync1: identifies this app process, so a stream saved with a take never matches a stream of a later launch. */
+    static final String PROCESS = Long.toHexString(new java.security.SecureRandom().nextLong());
+
+    /** sync1: the stream playing to {@code d} now ("process:epoch"), or "" when no keep-alive stream plays to it. */
+    String streamId(AudioDeviceInfo d) { int e = epoch; return holds(d, e) ? PROCESS + ":" + e : ""; }
 
     /** Outputs whose start-up delay is set by the remote device (Bluetooth classic media and LE Audio). */
     static boolean needed(AudioDeviceInfo d) {
