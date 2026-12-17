@@ -27,10 +27,11 @@ for f,why in [
  ('final long warmup=monitored?RATE/2:0,prefix=warmup+(metroOn&&metroCountIn?ClickTrack.beatFrame(beatsPerBar,bpm):0);','capture: prefix = warm-up + one count-in bar'),
  ('trim=Math.max(0,TransportTiming.trimFrames(inputZero,outputZero,prefix)+correction);','capture: trim = (outputZero-inputZero)*R + prefix + correction'),
  ('completed=Pcm.map(journal.pcm,trim);','capture: the take starts at the trim (original PCM untouched)'),
- ('long predicted=Math.round((estimate.outputZero()-estimate.inputZero())*RATE/1e9);correction=LatencyProbe.measure(recorded,predicted);','calibration: correction = acoustic delay beyond the timestamps'),
+ ('long predicted=Math.round((estimate.outputZero()-estimate.inputZero())*RATE/1e9);','calibration: the timestamps predict where the test sounds arrive'),
+ ('LatencyProbe.Result probe=LatencyProbe.measureDetailed(recorded,predicted);correction=probe.frames;','calibration: correction = acoustic delay beyond the timestamps (median chirp, per-chirp evidence kept)'),
  ('sync=syncDecision(heard,key);','capture: SyncTrust decides at take start (D1)'),
  ('if(sync.apply)correction=getPreferences(0).getInt(key,0);','capture: a correction is applied only when SyncTrust allows it (same Bluetooth stream, or wired/phone)'),
- ('return SyncTrust.decide(OutputKeepAlive.needed(d),verifiedCalibrations.contains(k),calibrationWarm(d,k));','decision inputs: Bluetooth output, measured in this app session, measured in the stream that is still playing'),
+ ('return SyncTrust.decide(OutputKeepAlive.needed(d),verifiedCalibrations.contains(k),calibrationWarm(d,k),l==null?null:l.verdict());','decision inputs: Bluetooth output, measured in this app session, measured in the stream that is still playing, same-stream comparison (D3)'),
 ]:
     guard(f in main,why)
 # Bluetooth stream continuity (OutputKeepAlive) wiring.
@@ -61,7 +62,8 @@ public class AlignTest {
  static ClockEstimate clock(long inZ,long outZ){ClockEstimate e=new ClockEstimate();long inF=0,outF=0;for(int k=0;k<60&&e.count<32;k++){inF+=1024+rnd.nextInt(1024);outF+=1024+rnd.nextInt(1024);e.add(inF,inZ+Math.round(inF*1e9/R)+jitter(),outF,outZ+Math.round(outF*1e9/R)+jitter());}return e;}
  static short noise(){return (short)(rnd.nextGaussian()*20);}
  /** Headphone sync: the app's test signal through a device whose unreported delay is x frames. */
- static int calibrate(double x){long inZ=1_000_000_000L+rnd.nextInt(1_000_000_000),outZ=inZ+150_000_000L+rnd.nextInt(600_000_000);ClockEstimate e=clock(inZ,outZ);check(e.ready(),"calibration clock ready");long predicted=Math.round((e.outputZero()-e.inputZero())*R/1e9);short[] sig=LatencyProbe.signal();short[] rec=new short[R*6];double at=(outZ-inZ)*R/1e9+x;double lp=0;for(int i=0;i<rec.length;i++){long f=(long)Math.floor(i-at);double v=f>=0&&f<sig.length?sig[(int)f]*.3:0;lp+=.6*(v-lp);rec[i]=(short)Math.round(lp+noise());}return LatencyProbe.measure(rec,predicted);}
+ static LatencyProbe.Result probe(double x){long inZ=1_000_000_000L+rnd.nextInt(1_000_000_000),outZ=inZ+150_000_000L+rnd.nextInt(600_000_000);ClockEstimate e=clock(inZ,outZ);check(e.ready(),"calibration clock ready");long predicted=Math.round((e.outputZero()-e.inputZero())*R/1e9);short[] sig=LatencyProbe.signal();short[] rec=new short[R*6];double at=(outZ-inZ)*R/1e9+x;double lp=0;for(int i=0;i<rec.length;i++){long f=(long)Math.floor(i-at);double v=f>=0&&f<sig.length?sig[(int)f]*.3:0;lp+=.6*(v-lp);rec[i]=(short)Math.round(lp+noise());}return LatencyProbe.measureDetailed(rec,predicted);}
+ static int calibrate(double x){return probe(x).frames;}
  /** The headphone stream exactly as MainActivity's playback loop renders it (left channel). */
  static short[] heard(LiveMixer.Source[] takes,boolean clicks,int bpm,int meter,long prefix,long warmup,long frames){LiveMixer live=new LiveMixer(takes);live.bpm=bpm;MonitorMix monitor=new MonitorMix();if(takes.length>0)monitor.backingTrim=MonitorMix.backingTrim(takes);short[] out=new short[(int)(prefix+frames)];long startFrame=0,clickOrigin=TransportTiming.clickOrigin(warmup,startFrame);for(int i=0;i<out.length;i++){long frame=i,source=frame-prefix+MonitorMix.LATENCY+startFrame;float l=0,r=0;if(source>=0&&takes.length>0){live.render(source,"Dry",0);l=live.left;r=live.right;}long clickFrame=frame+MonitorMix.LATENCY-clickOrigin;monitor.mix(l,r,clicks&&clickFrame>=0?ClickTrack.sample(clickFrame,bpm,meter,1f):0);out[i]=monitor.left();}return out;}
  static List<Long> onsets(short[] x,int threshold){List<Long> o=new ArrayList<>();int quiet=2400;int run=quiet;for(int i=0;i<x.length;i++){if(Math.abs(x[i])>=threshold){if(run>=quiet)o.add((long)i);run=0;}else run++;}return o;}
@@ -78,7 +80,11 @@ public class AlignTest {
  /** One session: take 1 on the click, take 2 over take 1 + click, take 3 over both without click and count-in. */
  /** restarted: the Bluetooth stream restarted between take 1 and take 2 (the measurement of take 1 is from the old stream). */
  static void session(String name,int bpm,int meter,int[] seconds,double xCal,double[] xTake,boolean restarted,boolean recalibrate,double expectShiftMs)throws Exception{
-  int correction=calibrate(xCal);
+  boolean bluetooth=name.startsWith("bluetooth");SyncTrust.Ledger ledger=new SyncTrust.Ledger();
+  LatencyProbe.Result first=probe(xCal);int correction=first.frames;ledger.add(new SyncTrust.Probe(1,5000,first.frames,first.spreadFrames));
+  SyncTrust.Decision d1=SyncTrust.decide(bluetooth,true,true,ledger.verdict());
+  check(bluetooth?d1.state==SyncTrust.State.CHECKING&&d1.apply&&d1.timing().equals("unconfirmed")&&d1.notice().startsWith("Checking synchronization"):d1.state==SyncTrust.State.READY&&d1.apply,name+(bluetooth?": one measurement in a Bluetooth stream is applied but not trusted (Checking synchronization, take unconfirmed)":": a wired/phone measurement is applied (READY)"));
+  if(bluetooth){LatencyProbe.Result again=probe(xCal);correction=again.frames;SyncTrust.Verdict v=ledger.add(new SyncTrust.Probe(1,5000+SyncTrust.CONFIRM_APART_MS+1000,again.frames,again.spreadFrames));d1=SyncTrust.decide(true,true,true,v);check(v.settle==SyncTrust.Settle.CONFIRMED&&d1.state==SyncTrust.State.READY&&d1.notice()==null&&d1.timing().equals("verified"),name+": a second measurement "+SyncTrust.CONFIRM_APART_MS/1000+"+ s later that agrees confirms the stream (READY)");}
   System.out.printf(Locale.US,"MEASURE|%s|calibration: unreported delay %.2f ms, measured %.2f ms%n",name,ms(Math.round(xCal)),ms(correction));
   check(Math.abs(correction-xCal)<24,name+": Headphone sync measures the unreported delay within 0.5 ms (timestamps jitter +-0.5 ms, probe step 6 frames)");
   long warmup=R/2,countIn=ClickTrack.beatFrame(meter,bpm);
@@ -93,9 +99,10 @@ public class AlignTest {
   check(Math.abs(e1)<48,name+": take 1 lands on the click within 1 ms");
   // take 2: over take 1 and the click
   T a=new T(t1.pcm);long len2=(long)R*seconds[1];short[] h2=heard(new LiveMixer.Source[]{a},true,bpm,meter,p1,warmup,len2);
-  int c2fresh=recalibrate?calibrate(xTake[1]):correction;SyncTrust.Decision d2=SyncTrust.decide(true,true,!restarted||recalibrate);int c2=d2.apply?c2fresh:0;
+  LatencyProbe.Result fresh=recalibrate?probe(xTake[1]):null;int c2fresh=recalibrate?fresh.frames:correction;SyncTrust.Verdict v2=recalibrate?ledger.add(new SyncTrust.Probe(2,600000,fresh.frames,fresh.spreadFrames)):ledger.verdict();SyncTrust.Decision d2=SyncTrust.decide(bluetooth,true,!restarted||recalibrate,v2);int c2=d2.apply?c2fresh:0;
   if(restarted&&!recalibrate)check(d2.state==SyncTrust.State.REQUIRED&&!d2.apply&&d2.stale&&d2.timing().equals("unverified")&&d2.notice().startsWith("Quick calibration required")&&d2.saved().contains("timing unverified"),name+": a measurement from an earlier Bluetooth stream is refused: not applied, never 'Ready', take marked unverified");
-  else check(d2.state==SyncTrust.State.READY&&d2.apply&&d2.notice()==null&&d2.timing().equals("verified"),name+": a measurement from the current stream is applied");
+  else if(recalibrate)check(d2.state==SyncTrust.State.CHECKING&&d2.apply&&v2.settle==SyncTrust.Settle.SINGLE&&v2.probes==1&&d2.timing().equals("unconfirmed"),name+": the new stream starts over: its first measurement is applied, Checking synchronization until confirmed");
+  else check(d2.state==SyncTrust.State.READY&&d2.apply&&d2.notice()==null&&d2.timing().equals("verified"),name+(bluetooth?": a confirmed measurement from the current stream is applied":": the wired/phone measurement is applied"));
   Take t2=record(h2,p1,xTake[1],c2);long w2=Math.min(len1,len2)-R/4;List<Long> s2=within(onsets(t2.pcm,1500),w2);
   List<Long> s1in2=within(s1,w2);
   long e2=worst(s2,s1in2,sum);double mean2=ms(sum[0])/Math.max(1,sum[1]);
@@ -114,6 +121,36 @@ public class AlignTest {
   System.out.printf(Locale.US,"MEASURE|%s|export (3 takes): onsets vs take 1 worst %.3f ms%n",name,ms(ee));
   check(Math.abs(ee)<48&&ex.size()==ref1.size(),name+": the export puts the aligned takes on the same frames");
  }
+ /** D3: one Headphone sync measurement through the app's LatencyProbe (simulated audio) at a time in a stream, added to the ledger. */
+ static SyncTrust.Verdict at(SyncTrust.Ledger l,int stream,double sec,double delayMs){LatencyProbe.Result r=probe(delayMs*48);SyncTrust.Verdict v=l.add(new SyncTrust.Probe(stream,Math.round(sec*1000),r.frames,r.spreadFrames));
+  System.out.printf(Locale.US,"MEASURE|settling|stream %d at %.0f s: delay %+.2f ms measured %+.2f ms (chirps %s, spread %.2f ms) -> %s%s%n",stream,sec,delayMs,r.ms(),r.delaysMs(),r.spreadMs(),v.settle,Double.isNaN(v.deltaMs)?"":String.format(Locale.US," (%+.2f ms over %.0f s)",v.deltaMs,v.apartMs/1000.0));return v;}
+ static void trusted(SyncTrust.Verdict v,boolean ready,String why){SyncTrust.Decision d=SyncTrust.decide(true,true,true,v);check(d.apply&&(ready?d.state==SyncTrust.State.READY&&d.notice()==null&&d.timing().equals("verified"):d.state==SyncTrust.State.CHECKING&&d.notice().startsWith("Checking synchronization · ")&&d.timing().equals("unconfirmed")&&d.title()==null),why+(ready?" -> READY":" -> Checking synchronization (applied, take unconfirmed)"));}
+ static void settling(){
+  // The owner's 13:22 measurements, 9/43/85 s after a stream start (the "8.8 ms in 76 s"): never confirmed.
+  SyncTrust.Ledger a=new SyncTrust.Ledger();
+  SyncTrust.Verdict v=at(a,1,9,0.04);check(v.settle==SyncTrust.Settle.SINGLE,"D3 owner 13:22: first measurement is single");trusted(v,false,"D3 owner 13:22, 9 s");
+  v=at(a,1,43,-3.98);check(v.settle==SyncTrust.Settle.MOVING&&SyncTrust.decide(true,true,true,v).notice().startsWith("Checking synchronization · delay changed "),"D3 owner 13:22: -4.0 ms in 34 s is flagged as a moving delay");trusted(v,false,"D3 owner 13:22, 43 s");
+  v=at(a,1,85,-8.75);check(v.settle==SyncTrust.Settle.MOVING,"D3 owner 13:22: -4.8 ms in 42 s still moving");trusted(v,false,"D3 owner 13:22, 85 s");
+  // Epoch 5 of the investigation: -8.15 at 289 s, -14.94 / -14.96 / -14.58 between 362 and 417 s, -15.83 at 1085 s.
+  SyncTrust.Ledger b=new SyncTrust.Ledger();
+  v=at(b,5,289,-8.15);trusted(v,false,"D3 epoch 5, 289 s");
+  v=at(b,5,362,-14.94);check(v.settle==SyncTrust.Settle.MOVING,"D3 epoch 5: -6.8 ms in 73 s is moving");trusted(v,false,"D3 epoch 5, 362 s");
+  v=at(b,5,390,-14.96);check(v.settle==SyncTrust.Settle.MOVING,"D3 epoch 5: agrees with 362 s but that is under 30 s; vs 289 s it moved 6.8 ms in 101 s");trusted(v,false,"D3 epoch 5, 390 s");
+  v=at(b,5,417,-14.58);check(v.settle==SyncTrust.Settle.CONFIRMED,"D3 epoch 5: agrees with 362 s (55 s apart) within 1 ms");trusted(v,true,"D3 epoch 5, 417 s");
+  v=at(b,5,1085,-15.83);check(v.settle==SyncTrust.Settle.CONFIRMED,"D3 epoch 5: 1.25 ms over 11 min (0.11 ms/min, below the 2 ms/min target) stays confirmed");trusted(v,true,"D3 epoch 5, 1085 s");
+  v=at(b,6,1090,-15.83);check(v.settle==SyncTrust.Settle.SINGLE&&v.probes==1,"D3: a new stream starts over (the old stream's measurements are dropped)");trusted(v,false,"D3 new stream");
+  // No waiting time: a delay that holds still is confirmed as soon as two measurements 30 s apart agree, 36 s after the stream start.
+  SyncTrust.Ledger c=new SyncTrust.Ledger();
+  v=at(c,7,5,-11.81);trusted(v,false,"D3 still delay, 5 s");v=at(c,7,20,-11.81);check(v.settle==SyncTrust.Settle.SINGLE,"D3: agreeing measurements 15 s apart cannot show a drift below 2 ms/min yet");trusted(v,false,"D3 still delay, 20 s");
+  v=at(c,7,36,-11.81);check(v.settle==SyncTrust.Settle.CONFIRMED,"D3: agreeing measurements 31 s apart confirm");trusted(v,true,"D3 still delay, 36 s after the stream start (no fixed wait)");
+  // The investigation's per-take drift rates (section 3), measured twice 40 s apart early in a stream.
+  for(double[] t:new double[][]{{-14.08,0},{-3.37,0},{-4.67,0},{-7.06,0},{0.14,1},{0.22,1},{0.11,1}}){SyncTrust.Ledger l=new SyncTrust.Ledger();at(l,9,80,-5);v=at(l,9,120,-5+t[0]*40/60.0);
+   check((v.settle==SyncTrust.Settle.CONFIRMED)==(t[1]==1),String.format(Locale.US,"D3: drift %+.2f ms/min is %s",t[0],t[1]==1?"confirmed as settled":"caught as moving"));}
+  // An imprecise measurement (test sounds 1.5 ms apart) is applied but cannot confirm.
+  SyncTrust.Ledger e=new SyncTrust.Ledger();e.add(new SyncTrust.Probe(8,0,-480,0));v=e.add(new SyncTrust.Probe(8,40000,-480,72));
+  check(v.settle==SyncTrust.Settle.IMPRECISE&&SyncTrust.decide(true,true,true,v).notice().equals("Checking synchronization · test sounds differed by 1.5 ms · measure again"),"D3: a measurement whose test sounds differ by more than 1 ms is not trusted");trusted(v,false,"D3 imprecise");
+  check(SyncTrust.CONFIRM_APART_MS==30000&&SyncTrust.AGREE_MS==1.0&&SyncTrust.DRIFT_TARGET_MS_PER_MIN==2.0,"D3 limits come from the engineering targets (1 ms agreement, 2 ms/min drift -> 30 s), not from one device");
+ }
  public static void main(String[] args)throws Exception{
   double wired=3*48;            // phone/wired output: small, stable unreported delay
   double bt=-5.9*48,bt2=77.7*48; // the owner's two Bluetooth measurements
@@ -123,9 +160,10 @@ public class AlignTest {
   session("bluetooth stream restarted, stale sync",77,4,new int[]{12,12,12},bt,new double[]{bt,bt2,bt2},true,false,ms(Math.round(bt2)));
   session("bluetooth stream restarted, measured again",77,4,new int[]{12,12,12},bt,new double[]{bt,bt2,bt2},true,true,0);
   // D1, measured STALE takes (investigation section 3): the stale value is refused whatever its size; the decision does not depend on it.
-  for(double[] st:new double[][]{{33.00,-11.81},{-11.81,-8.54},{-8.54,17.94},{17.94,-10.79}}){SyncTrust.Decision d=SyncTrust.decide(true,true,false);check(!d.apply&&d.state==SyncTrust.State.REQUIRED,String.format(Locale.US,"stale %+.2f ms measurement in a stream whose delay is now %+.2f ms: refused",st[0],st[1]));}
-  check(SyncTrust.decide(false,true,true).state==SyncTrust.State.READY&&SyncTrust.decide(false,false,true).state==SyncTrust.State.NOT_MEASURED&&!SyncTrust.decide(false,false,true).apply&&SyncTrust.decide(false,false,true).notice()==null,"wired/phone outputs: unchanged (a measurement is kept; none = timestamps only, no new warning)");
-  check(SyncTrust.decide(true,false,false).state==SyncTrust.State.REQUIRED&&!SyncTrust.decide(true,false,false).stale&&SyncTrust.decide(true,false,false).notice().equals("Quick calibration required · tap Sync before recording"),"Bluetooth never measured: Quick calibration required, take unverified");
+  for(double[] st:new double[][]{{33.00,-11.81},{-11.81,-8.54},{-8.54,17.94},{17.94,-10.79}}){SyncTrust.Decision d=SyncTrust.decide(true,true,false,null);check(!d.apply&&d.state==SyncTrust.State.REQUIRED,String.format(Locale.US,"stale %+.2f ms measurement in a stream whose delay is now %+.2f ms: refused",st[0],st[1]));}
+  check(SyncTrust.decide(false,true,true,null).state==SyncTrust.State.READY&&SyncTrust.decide(false,false,true,null).state==SyncTrust.State.NOT_MEASURED&&!SyncTrust.decide(false,false,true,null).apply&&SyncTrust.decide(false,false,true,null).notice()==null,"wired/phone outputs: unchanged (a measurement is kept; none = timestamps only, no new warning)");
+  check(SyncTrust.decide(true,false,false,null).state==SyncTrust.State.REQUIRED&&!SyncTrust.decide(true,false,false,null).stale&&SyncTrust.decide(true,false,false,null).notice().equals("Quick calibration required · tap Sync before recording"),"Bluetooth never measured: Quick calibration required, take unverified");
+  settling();
  }
 }'''
 with tempfile.TemporaryDirectory() as d:

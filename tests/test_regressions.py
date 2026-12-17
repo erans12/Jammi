@@ -230,7 +230,7 @@ print('PASS: camfix harness checks (CAP flash on frames + stall reproduction, D-
 cap=method(main,' void capture(')
 assert 'if(verifiedCalibrations.contains(key))correction=' not in main, 'D1: capture applies a measurement only because it exists (stale Bluetooth value applied silently)'
 assert 'sync=syncDecision(heard,key);' in cap and 'if(sync.apply)correction=getPreferences(0).getInt(key,0);' in cap and 'Diag.log("capture","sync-decision"' in cap, 'D1: the take start asks SyncTrust and logs the decision'
-assert 'return SyncTrust.decide(OutputKeepAlive.needed(d),verifiedCalibrations.contains(k),calibrationWarm(d,k));' in main, 'D1: the decision uses the stream the measurement was taken in'
+assert 'return SyncTrust.decide(OutputKeepAlive.needed(d),verifiedCalibrations.contains(k),calibrationWarm(d,k),l==null?null:l.verdict());' in main, 'D1: the decision uses the stream the measurement was taken in'
 assert 'final String timing=!monitored?"unmonitored":sync==null?"":streamChanged?"unverified":sync.timing();' in cap and 't.timing=timing;' in cap and '"timing",t.timing' in cap, 'D1: every take records and logs its timing state'
 assert 'keepAlive.epoch!=syncEpoch' in cap and 'Diag.log("capture","sync-stream-changed"' in cap, 'D1: a Bluetooth stream restart during the take leaves it unverified'
 assert 'syncSaved!=null?syncSaved:"Saved · ready for another layer"' in cap, 'D1: the message after the take says when the timing is unverified'
@@ -241,7 +241,7 @@ assert 'String n=s==null?null:s.notice();if(n!=null)return n;' in method(main,'S
 assert 'tool(footer,"sync","Headphone timing calibration",syncCaption(),SYNCC,this::syncSheet);' in main and '!calibrated(headphones())' not in main, 'D1: the Sync caption follows the same decision (stale shows "Sync !")'
 beg=method(main,' void begin(boolean skipSync)')
 assert 'preSync.title()!=null' in beg and '!calibrated(syncOutput)' not in beg and '.setTitle(preSync.title()).setMessage(preSync.prompt())' in beg and '(d,w)->begin(true)' in beg, 'D1: Record asks "Quick calibration required" for a stale or missing Bluetooth measurement (Record anyway stays possible)'
-assert 'keepAlive.onChange=()->ui.post(this::refreshSyncState);' in main and 'calibrationEpochs.put(measuredRoute,measuredEpoch);refreshSyncState();' in main, 'D1: stream restarts and new measurements refresh the Record screen'
+assert 'keepAlive.onChange=()->ui.post(this::refreshSyncState);' in main and 'refreshSyncState();SyncTrust.Decision now=syncDecision(device);' in main, 'D1: stream restarts and new measurements refresh the Record screen'
 keep=(src/'OutputKeepAlive.java').read_text()
 assert keep.count('changed();')==3, 'D1: the keep-alive reports start, stop and loss'
 assert 'staleMeasure?"Last measurement: "+Math.round(frames/48f)+" ms · not used"' in main, 'D1: the Headphone sync sheet never shows a stale value as the current correction'
@@ -251,5 +251,18 @@ assert '.put("timing",t.timing).put("timingCorrection",t.timingCorrection).put("
 ld=method(main,' boolean load(')
 assert 't.timing=o.optString("timing","");t.timingCorrection=o.optInt("timingCorrection",0);t.timingStream=o.optString("timingStream","");' in ld and 't.trimFrames=o.optInt("trimFrames",0);' in ld, 'D1: new per-take fields are read with opt* defaults'
 st=(src/'SyncTrust.java').read_text()
-assert 'if (bluetooth && !sameStream) return new Decision(State.REQUIRED, false, true, true);' in st, 'D1: a stale Bluetooth measurement is never applied'
+assert 'if (!bluetooth) return new Decision(State.READY, true, false, false, null);\n  if (!sameStream) return new Decision(State.REQUIRED, false, true, true, null);' in st, 'D1: a stale Bluetooth measurement is never applied'
 print('PASS: sync fix D1 (no stale Bluetooth measurement applied or shown as ready; unverified takes marked and logged; additive JSON)')
+# Sync fix D3: the earbud delay can still move for minutes after a Bluetooth stream starts (4 of 5 fresh takes drifted 3.4-14.1 ms/min).
+# Measurement-based state only: per-chirp evidence and stream age are logged, a single measurement is "Checking synchronization", and
+# nothing waits a fixed time.
+cal=method(main,' void calibrate(AudioDeviceInfo device)')
+assert 'LatencyProbe.Result probe=LatencyProbe.measureDetailed(recorded,predicted);correction=probe.frames;' in cal and '"chirpDelaysMs",probe.delaysMs(),"chirpScores",probe.scoresText(),"chirpSpreadMs",probe.spreadMs(),"streamAgeMs",streamAgeMs' in cal, 'D3: every measurement logs its per-chirp delays, correlation scores, spread and the stream age'
+assert 'calibrationLedgers.computeIfAbsent(measuredRoute,k->new SyncTrust.Ledger()).add(new SyncTrust.Probe(measuredEpoch,SystemClock.elapsedRealtime(),result,spread));' in cal and 'Diag.log("calibration","settle","verdict",settle.settle' in cal, 'D3: every measurement is compared with the earlier ones of its stream and the verdict is logged'
+assert 'setMessage(!now.apply?"This measurement could not be tied to the current Bluetooth connection' in cal and '(now.bluetooth?"\\n\\n"+settle.result():"")' in cal, 'D3: the result dialog says whether new takes use it and whether it is confirmed'
+assert '"settle",sync.verdict==null?null:sync.verdict.settle,"streamAgeMs",syncStream.isEmpty()?null:System.currentTimeMillis()-keepAlive.startedMs' in method(main,' void capture('), 'D3: every take logs the stream age and the same-stream verdict at its start'
+assert main.count('verifiedCalibrations.clear();calibrationLedgers.clear();')==main.count('verifiedCalibrations.clear();') and 'calibrationLedgers.remove(actualKey);' in main, 'D3: clearing a measurement also clears its comparison history'
+for clock in ('currentTimeMillis','nanoTime','elapsedRealtime','sleep(','postDelayed'):
+    assert clock not in st, 'D3: SyncTrust must not read clocks or wait: trust comes only from comparing measurements ('+clock+')'
+assert 'final boolean streamChanged=monitored&&sync!=null&&sync.apply&&sync.bluetooth&&keepAlive.epoch!=syncEpoch;' in main, 'D1/D3: a stream restart during a take that used a same-stream measurement leaves it unverified'
+print('PASS: sync fix D3 (per-chirp and stream-age evidence logged; one measurement is Checking synchronization until a later one agrees; no fixed wait)')
