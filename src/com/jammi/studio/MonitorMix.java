@@ -7,8 +7,14 @@ package com.jammi.studio;
  */
 final class MonitorMix {
     static final int LATENCY = TruePeakLimiter.LATENCY;
-    /** ClickTrack peaks at 23,560 at full volume; this puts the default 80 % click near -11 dBFS, a typical take level. */
-    static final float CLICK_SCALE = 0.5f;
+    /**
+     * ClickTrack peaks at about 23,500 at full volume. The click is set by loudness, not by peak: a 20 ms click at a take's
+     * peak level sounds far quieter than the take. 0.5 (until the sprint phone test, 2026-12-17) gave the default 80 % click
+     * -31.6 LUFS at 77 BPM against -18 LUFS guitar takes: the owner heard it only at full phone volume, with the previous take
+     * too loud. With the fuller ClickTrack decay, 0.9 puts the default click at -5.7 dBFS peak and -24.3 LUFS,
+     * 7.3 dB louder (tests/test_click_level.py).
+     */
+    static final float CLICK_SCALE = 0.9f;
 
     /** Same loudness target as the export master (Mastering). */
     static final double TARGET_LUFS = -14;
