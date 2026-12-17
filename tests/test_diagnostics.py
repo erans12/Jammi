@@ -19,6 +19,7 @@ public class DiagTest{static void check(boolean ok,String m){if(!ok)throw new As
    check(DiagText.isProblem(line(p[0],p[1])),"problem not detected: "+p[1]);
   for(String e:new String[]{"player-prepared","first-frame","review-open","review-closed","visuals","started","ended","visual-sync","diagnostics"})check(!DiagText.isProblem(line("composition",e)),"not a problem: "+e);
   check(!DiagText.isProblem("not json")&&!DiagText.isProblem(""),"garbage is not a problem");
+  check("NaN".equals(DiagText.jsonSafe(Double.NaN))&&"Infinity".equals(DiagText.jsonSafe(Double.POSITIVE_INFINITY))&&"-Infinity".equals(DiagText.jsonSafe(Float.NEGATIVE_INFINITY))&&Double.valueOf(1.5).equals(DiagText.jsonSafe(1.5))&&"x".equals(DiagText.jsonSafe("x"))&&DiagText.jsonSafe(null)==null,"sync1: non-finite numbers become text (Android org.json refuses them and the event was lost)");
   // preview timeline: composition + playback + lifecycle, not capture details
   check(DiagText.isPreviewTimeline(line("composition","review-closed"))&&DiagText.isPreviewTimeline(line("playback","ended"))&&DiagText.isPreviewTimeline(line("app","pause"))&&DiagText.isPreviewTimeline(line("app","stop-all")),"timeline events");
   check(!DiagText.isPreviewTimeline(line("capture","summary"))&&!DiagText.isPreviewTimeline(line("app","diagnostics")),"timeline excludes unrelated events");
@@ -105,4 +106,6 @@ check(code_v >= 24, 'versionCode increases above 0.9.8 (23)')
 check(('"Jammi ' + name_v + ' · Audio mode: "') in main.replace('\\n', '') and ('"version","' + name_v + '"') in main, 'in-app version strings match the manifest ' + name_v)
 vis = (src / 'SessionVisuals.java').read_text()
 check('>180)' in vis and '>700)' in vis and 'MediaPlayer.SEEK_CLOSEST' in vis and 'return true;}public void onSurfaceTextureUpdated' in vis, 'Preview sync thresholds unchanged by the added logging')
+diag=(src/'Diag.java').read_text()
+check('Object v = DiagText.jsonSafe(keyValues[i + 1]);' in diag and 'String line = line(System.currentTimeMillis(), area, event, keyValues);' in diag,'sync1: every Diag.log value passes DiagText.jsonSafe (NaN no longer drops the event)')
 print('PASS: diagnostics report helpers (problems, timeline, A/V coverage, 120k clipboard limit, stack traces, logcat filter, provider names); Copy/Share at the top of Export and in Microphone; Save kept; private read-only provider; crash recording; version strings; preview logic unchanged')

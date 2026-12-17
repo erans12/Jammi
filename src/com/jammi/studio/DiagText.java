@@ -185,4 +185,11 @@ final class DiagText {
         start = nl < 0 ? log.length() : nl + 1;
         return head + String.format(Locale.US, marker, start) + log.substring(start);
     }
+
+    /** sync1: Android's org.json refuses NaN and infinite numbers, and Diag.log used to lose the whole event; such values become text. */
+    static Object jsonSafe(Object v) {
+        if (v instanceof Double && !Double.isFinite((Double) v)) return String.valueOf(v);
+        if (v instanceof Float && !Float.isFinite((Float) v)) return String.valueOf(v);
+        return v;
+    }
 }

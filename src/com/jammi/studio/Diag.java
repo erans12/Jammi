@@ -40,14 +40,23 @@ final class Diag {
         }
     }
 
+    /** One diagnostics line. sync1: Android's org.json refuses NaN and infinite numbers ("Forbidden numeric value") and the whole
+     * event used to vanish in log()'s catch; such values are written as text ("NaN") instead. */
+    static String line(long t, String area, String event, Object... keyValues) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        o.put("t", t);
+        o.put("area", area);
+        o.put("event", event);
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            Object v = DiagText.jsonSafe(keyValues[i + 1]);
+            o.put(String.valueOf(keyValues[i]), v == null ? org.json.JSONObject.NULL : v);
+        }
+        return o.toString();
+    }
+
     static void log(String area, String event, Object... keyValues) {
         try {
-            org.json.JSONObject o = new org.json.JSONObject();
-            o.put("t", System.currentTimeMillis());
-            o.put("area", area);
-            o.put("event", event);
-            for (int i = 0; i + 1 < keyValues.length; i += 2) o.put(String.valueOf(keyValues[i]), keyValues[i + 1] == null ? org.json.JSONObject.NULL : keyValues[i + 1]);
-            String line = o.toString();
+            String line = line(System.currentTimeMillis(), area, event, keyValues);
             android.util.Log.i("JammiDiag", line);
             synchronized (Diag.class) {
                 if (file == null) return;
