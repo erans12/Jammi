@@ -6,6 +6,13 @@ final class TransportTiming {
  static int trimFrames(long inputZero,long outputZero,long prefix){
   return (int)Math.max(0,Math.min(Integer.MAX_VALUE,Math.round((outputZero-inputZero)*RATE/1e9)+prefix));
  }
+ /**
+  * Output frame at which click phase 0 is heard (sync fix D2, 2026-12-17). The playback loop plays session sample s at output
+  * frame prefix+s-startFrame and click phase c at c+clickOrigin, so the click follows the session's beat grid (and its bar
+  * accents) only with clickOrigin = warmup-startFrame. Recording starts at startFrame 0 (unchanged: the count-in is whole bars);
+  * Review resume, Pause -> Play and seek used the warm-up alone and shifted the click by startFrame mod beat (up to 657 ms).
+  */
+ static long clickOrigin(long warmup,long startFrame){return warmup-startFrame;}
   /**
   * Audio frame the preview picture follows when the AudioTrack position stops moving (0.10.1). Before the head first
   * advances the route is still starting (Bluetooth/USB can take ~0.5 s): the picture waits at the start instead of running on
