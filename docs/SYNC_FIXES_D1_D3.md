@@ -143,7 +143,7 @@ re-timing (below).
   each stage (baseline at `e665e28`: 31/31 files and 26/0).
 - **Compiles:** every source file with ECJ 3.38.0 `-8` (the build's flags) against Robolectric `android-all` 15 (API 35 framework
   classes; `dl.google.com` is blocked here, so not the SDK's `android.jar`). `e665e28` compiles the same way.
-- **Emulator:** see "Emulator run" below.
+- **Emulator (no regression, D1 code runs on Android):** run 50102225331, 127 PASS / 0 FAIL, see "Emulator run" below.
 
 ## Not verified on the phone
 
@@ -156,8 +156,15 @@ re-timing (below).
 
 ## Emulator run
 
-`qa/sync-d1-d3` at `f50aa37`: see the run linked in the final report. The emulator has no Bluetooth, so it exercises recording, preview,
-export, lifecycle and legacy loading (regressions), not the Bluetooth states.
+`qa/sync-d1-d3` = `f50aa37` (all app code of D1–D3), run 50102225331, attempt 2 (attempt 1 stopped before the build: the ECJ download
+from Maven Central returned HTTP 404 on the runner; the same URL answered 200 from here, and attempt 2 downloaded it): **127 PASS,
+0 FAIL**, 252 INFO, 0 ANR reports in every mode. Against the last passing run (`qa/sprint-4`, 49866069371: 123 PASS, 1 FAIL) no check got
+worse: L-02 (known emulator take-timing flake) and E2E-08d/11d/14d diagnostics-copy are PASS now; every other check has the same status.
+Legacy 0.9.6 project open and export (E2E-12/13/14) PASS; lifecycle L-00…L-04 PASS; takes 1–4 with video PASS. The app's own log on the
+emulator shows the new decision: `capture/sync-decision` state NOT_MEASURED, not applied (no headphones, never measured), and
+`take/registered` with `timing` "unmonitored" (take 1) and "not measured" (take 2).
+Not covered there: the emulator has no Bluetooth (no stale / checking / confirmed state), Review by ear, and the UPG install-over chain
+installs published release APKs (design8b → sprint1 → rollback2), not this branch's build.
 
 ## D3 phone measurement plan (loopback rig of the investigation, ~45 min)
 
