@@ -69,7 +69,7 @@ for frag,what in [('record=icon("record","Record a take",BG,REC,','record key re
                   ('button("Mix",MIXC,this::mixSheet)','Preview Mix solid purple'),('preset.equals(p[1])?FXC:BG','selected sound solid pink'),('shape(REC,20)','New jam solid red')]:
     check(frag in main,'not solid: '+what)
 for pale in ['_SOFT','TEMPO_FILL']:check(pale not in main,'pale pastel fill still used: '+pale)
-for frag,what in [('"Scene layout","Scene",SCENEC,','Scene tool solid turquoise'),('"Sync",SYNCC,this::syncSheet','Sync tool solid orange'),('"Phone",MICC,this::microphoneSheet','Mic tool solid pink')]:check(frag in main,'not solid: '+what)
+for frag,what in [('"Scene layout","Scene",SCENEC,','Scene tool solid turquoise'),('syncCaption(),SYNCC,this::syncSheet','Sync tool solid orange'),('"Phone",MICC,this::microphoneSheet','Mic tool solid pink')]:check(frag in main,'not solid: '+what)
 # design8 camera-first stage (owner brief, 2026-12-11): the largest complete 9:16 frame, full width when the height allows;
 # header, take strip and transport on its edges; no side padding on the record page; bars follow the dark page
 check('placeStage(View.MeasureSpec.getSize(ws),View.MeasureSpec.getSize(hs),stageWrap,chipBar);' in main and 'int[] f=StageFrame.place(w,h,head);' in main,'stage sized by StageFrame (full-width 9:16)')

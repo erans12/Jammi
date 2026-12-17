@@ -225,3 +225,31 @@ assert '--- take endings ($1) ---' in emu, 'the emulator log names every take en
 assert 'static void slowRelease()' in wf and 'getClassName().equals(QaCover.class.getName())){super.startActivityForResult' in qa and 'run_mode lifecycle' in emu and 'QA|L-00-no-anr|' in emu and '.QaCover' in (root/'qa/android/AndroidManifest.xml').read_text() and 'QaCover.java' in (root/'qa/android/build-qa.sh').read_text(), 'the lifecycle mode runs on the emulator with its cover activity'
 print('PASS: camfix harness checks (CAP flash on frames + stall reproduction, D-06 gate, lifecycle mode)')
 
+# Sync fix D1 (docs/SYNC_INVESTIGATION_2026-12-17.md): a Headphone sync measurement from an earlier Bluetooth stream was applied
+# silently (4/4 STALE takes off by 4.5-41.6 ms on the owner's phone) and the Record screen still said "Ready".
+cap=method(main,' void capture(')
+assert 'if(verifiedCalibrations.contains(key))correction=' not in main, 'D1: capture applies a measurement only because it exists (stale Bluetooth value applied silently)'
+assert 'sync=syncDecision(heard,key);' in cap and 'if(sync.apply)correction=getPreferences(0).getInt(key,0);' in cap and 'Diag.log("capture","sync-decision"' in cap, 'D1: the take start asks SyncTrust and logs the decision'
+assert 'return SyncTrust.decide(OutputKeepAlive.needed(d),verifiedCalibrations.contains(k),calibrationWarm(d,k));' in main, 'D1: the decision uses the stream the measurement was taken in'
+assert 'final String timing=!monitored?"unmonitored":sync==null?"":streamChanged?"unverified":sync.timing();' in cap and 't.timing=timing;' in cap and '"timing",t.timing' in cap, 'D1: every take records and logs its timing state'
+assert 'keepAlive.epoch!=syncEpoch' in cap and 'Diag.log("capture","sync-stream-changed"' in cap, 'D1: a Bluetooth stream restart during the take leaves it unverified'
+assert 'syncSaved!=null?syncSaved:"Saved · ready for another layer"' in cap, 'D1: the message after the take says when the timing is unverified'
+assert 'staleSync' not in main, 'D1: the old after-the-fact stale message is gone (replaced by the decision)'
+# never "Ready" over an untrusted measurement; the same rule for the status line, the Sync caption and the Record button
+assert 'say(lastReady=readyText());' in main and main.count('"Ready for another layer"')==1 and main.count('"Ready when you are"')==1 and '"Ready for another layer"' in method(main,'String readyText('), 'D1: the ready text exists only in readyText(), which asks SyncTrust first'
+assert 'String n=s==null?null:s.notice();if(n!=null)return n;' in method(main,'String readyText('), 'D1: readyText() returns the sync notice first'
+assert 'tool(footer,"sync","Headphone timing calibration",syncCaption(),SYNCC,this::syncSheet);' in main and '!calibrated(headphones())' not in main, 'D1: the Sync caption follows the same decision (stale shows "Sync !")'
+beg=method(main,' void begin(boolean skipSync)')
+assert 'preSync.title()!=null' in beg and '!calibrated(syncOutput)' not in beg and '.setTitle(preSync.title()).setMessage(preSync.prompt())' in beg and '(d,w)->begin(true)' in beg, 'D1: Record asks "Quick calibration required" for a stale or missing Bluetooth measurement (Record anyway stays possible)'
+assert 'keepAlive.onChange=()->ui.post(this::refreshSyncState);' in main and 'calibrationEpochs.put(measuredRoute,measuredEpoch);refreshSyncState();' in main, 'D1: stream restarts and new measurements refresh the Record screen'
+keep=(src/'OutputKeepAlive.java').read_text()
+assert keep.count('changed();')==3, 'D1: the keep-alive reports start, stop and loss'
+assert 'staleMeasure?"Last measurement: "+Math.round(frames/48f)+" ms · not used"' in main, 'D1: the Headphone sync sheet never shows a stale value as the current correction'
+assert 'SyncTrust.takeNote(t.timing)' in method(main,' void takeFinished(') and 'SyncTrust.takeMark(t.timing)' in method(main,' void versionsSheet(') and 'SyncTrust.takeMark(t.timing)' in method(main,' void renderTakes('), 'D1: an unverified take is marked where takes are shown (Take saved, versions, Mix)'
+# persistence: additive keys with defaults, old keys untouched (old projects load)
+assert '.put("timing",t.timing).put("timingCorrection",t.timingCorrection).put("timingStream",t.timingStream)' in method(main,' boolean save(') and '.put("trimFrames",t.trimFrames)' in method(main,' boolean save(')
+ld=method(main,' boolean load(')
+assert 't.timing=o.optString("timing","");t.timingCorrection=o.optInt("timingCorrection",0);t.timingStream=o.optString("timingStream","");' in ld and 't.trimFrames=o.optInt("trimFrames",0);' in ld, 'D1: new per-take fields are read with opt* defaults'
+st=(src/'SyncTrust.java').read_text()
+assert 'if (bluetooth && !sameStream) return new Decision(State.REQUIRED, false, true, true);' in st, 'D1: a stale Bluetooth measurement is never applied'
+print('PASS: sync fix D1 (no stale Bluetooth measurement applied or shown as ready; unverified takes marked and logged; additive JSON)')

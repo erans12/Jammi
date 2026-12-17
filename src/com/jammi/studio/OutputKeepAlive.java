@@ -28,6 +28,8 @@ final class OutputKeepAlive {
     volatile int deviceId = -1;
     volatile long startedMs;
     volatile String lastStop = "never started";
+    /** Called (on the control or writer thread) after the stream started, stopped or was lost: the Record screen re-checks its sync state. */
+    volatile Runnable onChange;
     /** Start and stop run here, one at a time: never on the main thread (stop waits up to 300 ms for the writer). */
     private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "Jammi-bt-keepalive-control"));
 
@@ -94,10 +96,12 @@ final class OutputKeepAlive {
                 } catch (Throwable t) {
                     Diag.log("sync", "keepalive-lost", "epoch", myEpoch, "error", String.valueOf(t));
                     synchronized (OutputKeepAlive.this) { if (track == at) running = false; }
+                    changed();
                 }
             }, "Jammi-bt-keepalive");
             thread.start();
             Diag.log("sync", "keepalive-started", "epoch", epoch, "device", out.getProductName() + " type " + out.getType(), "why", why, "bufferFrames", at.getBufferSizeInFrames());
+            changed();
         } catch (Throwable t) {
             running = false;
             Diag.log("sync", "keepalive-failed", "why", why, "error", String.valueOf(t));
@@ -120,6 +124,12 @@ final class OutputKeepAlive {
         if (was) {
             lastStop = why;
             Diag.log("sync", "keepalive-stopped", "epoch", epoch, "why", why, "ranMs", System.currentTimeMillis() - startedMs);
+            changed();
         }
+    }
+
+    private void changed() {
+        Runnable r = onChange;
+        if (r != null) try { r.run(); } catch (Throwable ignored) {}
     }
 }
