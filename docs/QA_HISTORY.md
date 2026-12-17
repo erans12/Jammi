@@ -345,3 +345,12 @@ time" trap, not a capture regression; with the same code, sprint-3 failed E2E-04
 and 7 PASS; 3 PASS in the log (same-stream calibration, drift < 0.3 ms) but the owner hears the click too quiet, take 1 too loud while
 overdubbing, and click-to-take-1 timing better than before yet not exact; 4 no audible difference, controls clumsy; 6 front camera 4K
 blocked with its reason (seen), rear camera 4K available (diagnostics only). Compare sources: only Raw (UNPROCESSED) clips at −5.5 dBFS.
+
+### 0.11.0-sync1 (versionCode 50, branch `claude/nifty-pasteur-jk3moj`, not on main)
+
+| Run | Branch = commit | Result | Notes |
+|---|---|---|---|
+| 50099184764 | qa/sync1-1 = 417f3be (app code = signed build d1619d5, release `v0.11.0-sync1-build40`) | 127 PASS, 0 FAIL | No FATAL, no ANR, no AudioTrack-pointer error (stop race). Upgrade chain click1 (49) → sync1 (50) → click1-rollback1 (51) PASS (first install time unchanged, recording md5 kept, project present). Legacy 0.9.6 project opens and exports (E2E-12/13/14). No Bluetooth on the emulator: the sync states, probe loop and re-timing are covered by `tests/test_sync_state.py` / `test_sync_digital.py` only. |
+
+JVM before/after: click1 31/31 tests, gate 26/0, digital harness 27/40 sample-exact; sync1 33/33 tests (new `test_sync_digital` 40/40,
+`test_sync_state`), gate 26/0. QaJvm LAT checks identical for the 3-chirp and 8-chirp probes.

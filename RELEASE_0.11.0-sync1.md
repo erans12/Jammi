@@ -73,7 +73,20 @@ Step 7 (route identity with the audio source, one shared stream engine) is not i
 - **Emulator:** see "Emulator QA" below.
 
 ## Emulator QA
-(filled in after run 50099184764 on `qa/sync1-1`)
+Run 50099184764 on `qa/sync1-1` (= 417f3be: the sync1 app code of d1619d5 plus the upgrade tags): **127 PASS, 0 FAIL**, no WARN;
+no FATAL EXCEPTION, no ANR, no "Unable to retrieve AudioTrack pointer" (the stop race).
+- Upgrade chain with the release-signed APKs: UPG-00 click1 (49) → UPG-01 sync1 (50) → UPG-02 click1-rollback1 (51): each install
+  "Success", first install time unchanged, recording md5 kept, project file present, app alive; installing a lower versionCode over
+  the rollback is refused (UPG-09 INFO).
+- Older projects: E2E-12 the 0.9.6-format project opens (2 takes), E2E-13/14 its exports (6/6 slot checks each, BT.709 tags, 30 fps,
+  0 dropped frames) PASS.
+- Recording, preview, export, save and share paths: E2E-04 takes with video, E2E-07/08/11/14 export and save checks (MediaStore and
+  picker files read back identical, Share diagnostics 103 KB identical), L-01 8/8 background/foreground cycles, CAP-01…05 PASS.
+  The one Partial take in the log is L-02 (leaving Jammi during a take, expected) and PASS.
+- Not exercised on the emulator: everything Bluetooth (the emulator has no Bluetooth output, the keep-alive never starts:
+  `keepAliveEpoch 0` in every resume event), so the Sync states, the probe loop, the prompt and re-timing ran only in the JVM tests.
+  The job log holds only an excerpt of the diagnostics; the full `qa-out` artifact could not be downloaded from this environment
+  (its storage host is not on the network allowlist), so the `own-ui` / `app stop` events were not read.
 
 ## Not verified on the phone
 The emulator has no Bluetooth output, so none of the Bluetooth behaviour below has run anywhere but in JVM simulations.
