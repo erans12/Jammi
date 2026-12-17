@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (sprint branch: 47 / 0.11.0-sprint1), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (dev branch: 50 / 0.11.0-sync1), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
@@ -72,7 +72,7 @@ edits. Don't reformat whole files, because that destroys reviewable diffs.
 |---|---|
 | UI, state, orchestration, persistence | `MainActivity` (screens built in code; sheets: Scene, Mix, Microphone, Metronome, Export, Sync; `Take` model; `save()/load()` JSON with `AtomicFile`) |
 | Camera capture | `VideoCapture` (Camera2, preview + encoder surface, AE/AWB lock, mirror transform; 0.11 `closeAsync`), `CameraCloser` (0.11 camfix: serial background camera release, `whenIdle`/`awaitIdle`), `CaptureEncoder` (MediaCodec H.264 → MediaMuxer, keyframe preroll, `abandon()`), `FrameClock` (camera timestamp base detection), `VideoTimeline`, `VideoProbe` (validates MP4 before registering) |
-| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `OutputKeepAlive` (sprint: one silent Bluetooth stream while on screen; calibration stream epoch), `Storage` (limits) |
+| Audio capture & routing | `MainActivity.capture()`, `RecordingRoute` (phone / wired / Bluetooth SCO routes, 0.10 explicit USB/wired input independent of the headphones, actual-route verification, never a silent phone fallback), `InputReport` (what Android really gave us), `CaptureJournal` (append-only PCM + recovery), `ClockEstimate`, `DriftEstimate`, `LatencyProbe` (acoustic calibration), `OutputKeepAlive` (sprint: one silent Bluetooth stream while on screen; calibration stream epoch; sync1: kept through Jammi's own save pickers / share sheets), `SyncState` (sync1: Bluetooth sync states, settled-stream check, post-take re-timing; pure Java), `Storage` (limits) |
 | Mixing / DSP | `LiveMixer` (one mixer for monitoring, preview and export), `SmartMix`, `StudioAudio` (FDN reverb Room/Hall, ping-pong Echo, glue compressor, Warm tilt EQ), `MonitorMix` (headphone balance, click), `ClickTrack`, `TransportTiming` |
 | Mastering / files | `Mastering` (BS.1770, −14 LUFS, two-stage true-peak limiter −1 dBTP, TPDF dither), `Loudness`, `TruePeakLimiter`, `Pcm` (mmap), `PcmStream`, `Wav` |
 | Composition | `Composition` (shared geometry), `SceneLayout`, `StageCompositor` (0.10 live preview / overlay: one TextureView + GL context, one MediaCodec decoder per take through `SessionExport.drawClip`, clocked by the AudioTrack position; review letterboxes the 9:16 export frame), `SessionVisuals` (0.9.x MediaPlayer preview, now only the automatic fallback when GL fails), `SessionExport` (combined export: MediaExtractor/decoder → GL shader → encoder; size/limit/watermark from `ExportPlan`), `VideoExport` (single take), `BlendColor`, `Watermark` (Free-tier GPU mark) |
@@ -168,6 +168,14 @@ qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare   # must print no |
   when a Bluetooth stream starts. Two Headphone sync measurements 23 s apart on Redmi Buds 6 Play: −5.9 / +77.7 ms. A calibration is
   exact only for the stream it was measured in: `OutputKeepAlive` keeps one stream running while on screen, `calibrationEpochs` +
   `calibrationState` flag stale ones. `tests/test_musical_alignment.py` simulates the whole timeline with the app's timing classes.
+  sync1: the delay also drifts for about two minutes after a stream starts (up to 14 ms/min, D3), so a Bluetooth calibration is
+  trusted only when two probes of the same stream ≥ 20 s apart agree within 1 ms (`SyncState.settled`); a take without one is saved
+  "timing unverified" and is re-timed (trim + video lead) by the next trusted Headphone sync of its stream. `onPause` must not end the
+  keep-alive: Jammi's own save picker / share sheet pause Jammi too (`ownUi`, `onStop`).
+- **Diag values must be finite** (sync1): Android's org.json refuses NaN/Infinity and the whole event was lost silently.
+  `DiagText.jsonSafe` writes them as strings; keep every value going through `Diag.line`.
+- **No `//` comments inside the long one-line methods:** everything after it on that line is commented out (sync1 build break). Use
+  `/* … */`.
 - **No automatic processing** (sprint): Smart Mix is a static balance and pan only (it used to high-pass, expand = noise reduction,
   compress and add room); "Dry" is bit-exact even with reverb sends set. Don't add processing the user did not choose.
 - **Saved files must be read back** (sprint): the owner's exported diagnostics were empty while the clipboard worked. Every delivery

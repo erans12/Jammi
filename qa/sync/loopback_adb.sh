@@ -24,7 +24,9 @@ done_dialog(){ ui_has 'text="DONE"' && { a shell input tap 1053 1660; sleep 1; }
 keep_sheet(){ ui_has 'Keep · next layer' && { a shell input tap 640 1990; sleep 2; }; }        # "Take saved" sheet
 close_review(){ ui_has 'text="Close"' && { a shell input tap 640 2433; sleep 2; }; done_dialog; }
 # Headphone sync once (sheet -> Measure headphone delay), waits for the result in the log
-sync1(){ done_dialog; a shell input tap 796 2508; sleep 2; a shell input tap 640 1874; waitfor '"measured"|calibration","event":"failed' 30; sleep 1; done_dialog; }
+# Jammi 0.11.0-sync1: on Bluetooth media one Headphone sync is 2-9 probes 20 s apart (until two agree within 1 ms), so wait for the
+# final status event (Ready, Connection unstable, failed or cancelled), not the first "measured" probe; the result dialog's Done may move.
+sync1(){ done_dialog; a shell input tap 796 2508; sleep 2; a shell input tap 640 1874; waitfor 'calibration","event":"status"' 240; sleep 1; done_dialog; }
 # One take: Record, wait for the video to start, record SECS seconds after the prefix, Stop, wait until registered.
 # Turn "Shared scene" off in the test project first, or a full scene opens "Try another performance" and a tap there replaces a take.
 take(){ local secs=$1; keep_sheet; done_dialog; local n0=$(wc -l < "$LOG"); a shell input tap 639 2290

@@ -2,6 +2,9 @@
 
 | What | Where |
 |---|---|
+| Sync test build (0.11 sync1) | branch `claude/nifty-pasteur-jk3moj` (commit d1619d5), release `v0.11.0-sync1-build40`, versionCode 50 (APK sha256 `9391e48f22e34ce1a97066353a1c89726ebb57133d7cc307d6bbb3e836e6a4f4`): click1 plus the approved sync steps (RELEASE_0.11.0-sync1.md) |
+| Rollback for sync1 → click1 | branch `claude/rollback-click1` (= e665e28 + version raised, commit fab9a00; app code = click1 2bd4686), release `v0.11.0-click1-rollback1-build41`, versionCode 51 (APK sha256 `047e0cdcc4878c0aab5d437c31dc0c700446b1632470c9f80c839e828a99d1e0`) |
+| Click test build (0.11 click1) | release `v0.11.0-click1-build39`, versionCode 49 (commit 2bd4686, APK sha256 `7011ce7dd5d095fc74d83abeed194088395f01308b4a3ec98a58eea61b40e2b8`) |
 | Sprint test build (0.11 sprint1) | branch `claude/nifty-pasteur-jk3moj`, release `v0.11.0-sprint1-build37`, versionCode 47 (APK sha256 `5949e7666dac436a067006ddb3467576f4382b1226dfababb3df923388f62da7`): camfix1 plus the engine sprint (RELEASE_0.11.0-sprint1.md) |
 | Rollback for sprint1 → design8b | branch `claude/rollback-design8b-2` (= rollback1 65ccf9c + version raised, commit 5574eae; app code = design8b 5d71ca4), release `v0.11.0-design8b-rollback2-build38`, versionCode 48 (APK sha256 `eb0f447c211eac19921c71b0d62339d77e57d0824d8919f3d7c76bdcd828c364`) |
 | Last working release (backup) | commit `e4b1e6d`, branch `claude/backup-0.10.1-working`, CI tag `v0.10.1-build16` (APK sha256 `ab27842398e1105f82b7184df86aa9b2e344d3e24edd25868c47beda88b9c2ca`, versionCode 26) |
@@ -36,6 +39,12 @@ versionCode 47 or higher (not built; branch `claude/rollback-0.10.1` holds it). 
 **After installing sprint1 (47):** going back means installing `v0.11.0-design8b-rollback2-build38` (48, design8b code). camfix1 (45)
 and rollback1 (46) are then lower and would be refused. The next build must use versionCode 49 or higher. The sprint adds only
 preferences (`captureQuality`, `devAudioSource` values, `devCameraHq`), which design8b ignores; the project JSON is unchanged.
+
+**After installing sync1 (50):** going back means installing `v0.11.0-click1-rollback1-build41` (51, click1 code). click1 (49),
+sprint1 (47) and rollback2 (48) are then lower and would be refused. The next build must use versionCode 52 or higher. sync1 adds five
+per-take keys (`syncStream`, `syncRoute`, `syncCorrection`, `syncVerified`, `retimedFrames`, all read with `opt*` defaults); click1
+ignores them and drops them on its next save. A take re-timed by sync1 keeps its re-timed `trimFrames` and `videoLeadMs` (existing
+keys), so it plays the same in click1. Original recordings are never rewritten.
 
 ## Data compatibility
 The redesign changes UI code only. The project JSON format is unchanged (no new or renamed keys); the redesign adds

@@ -37,7 +37,11 @@ should be. All audio inside Jammi is **48 kHz, 16-bit**. Recorded takes are mono
   100 ms RMS). They are saved as `lufs` and `noiseFloorDb`, with −999 meaning unknown. Projects from
   before 0.9.8 are measured in the background by `measureMissing()`.
 - **Timing:** `ClockEstimate` takes the median of several `AudioRecord` timestamps. Acoustic calibration
-  (`LatencyProbe`, three chirps) measures the output→input latency per route and device pair. The
+  (`LatencyProbe`, eight chirps since sync1; a probe is accepted only with ≥ 6 chirps heard and all delays within 1 ms) measures the
+  output→input latency per route and device pair. On Bluetooth media outputs Headphone sync repeats the probe until two probes of the
+  same keep-alive stream, ≥ 20 s apart, agree within 1 ms (`SyncState`); only then is the stream "Ready to record", and only then
+  are the takes of that stream re-timed (trim and video lead, originals untouched; per-take `syncStream`/`syncRoute`/`syncCorrection`/
+  `syncVerified`/`retimedFrames`). The
   calibration key is in `syncKey()` (route-v5 epoch). `DriftEstimate` measures the microphone clock over
   the whole take, and that becomes `videoScale`.
 
