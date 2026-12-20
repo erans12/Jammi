@@ -1,0 +1,61 @@
+# Recording quality investigation (2026-12-20, local Mac session) — IN PROGRESS
+
+Owner report: moderate acoustic guitar, Jammi warned "input distorted", the second layer sounded very poor. Sync is better and must
+be preserved. Session `Session Dec 20 · 17:30` (`session-c230b045-…`), active takes Take 2 (slot 0) and Take 10 (slot 1).
+
+## Baseline
+- Installed before this session: **0.11.0-sync1, versionCode 50 = commit `d1619d5`** (tag `v0.11.0-sync1-build40`). Proven: the APK
+  pulled from the phone has SHA-256 `9391e48f…6a4f4`, the hash in RELEASE_0.11.0-sync1.md. `951c089` = same code + docs.
+- Not installed: `origin/claude/friendly-brahmagupta-19vn6s` (D1–D3 follow-ups on top of **click1**, versionCode 49, replaces
+  SyncState with SyncTrust). It was not merged; this work builds on the sync1 line.
+- Baseline tests on `951c089`: 33/33 `tests/test_*.py` pass, `qa/jvm/compare.sh … v097` 26 PASS / 0 FAIL.
+- Local tools (no system install): `~/.jammi-tools/env.sh` (Temurin 17, ECJ 3.38.0, android-35 `android.jar`). The full app compiles
+  with `java -jar $ECJ_JAR -8 -nowarn -classpath $ANDROID_PLATFORM_JAR -d <out> src/com/jammi/studio/*.java` (no R.java needed).
+- Signed builds only on GitHub: terminal git here has no GitHub login. The owner starts **Actions → Build Jammi APK → Run workflow →
+  branch** in the browser (or pushes with GitHub Desktop). Job logs need a login; run status/releases are public.
+
+## Evidence so far (proven)
+1. **App capture path adds nothing.** `capture()` writes `AudioRecord.read()` shorts as little-endian bytes into the journal; no gain,
+   no conversion, no effects (AGC/NS/AEC created and disabled; the phone exposes none). Saved PCM = what Android delivered.
+2. **The ceiling is real and exact.** Independent Python analysis of the owner's raw export (`Jammi-original-takes (1).zip`, Take 2 /
+   Take 10): mono 16-bit LE 48 kHz; max/min exactly +17381/−17381; plateaus up to 52 samples (1.1 ms) on that exact integer, no
+   ringing or tilt after them (the clamp is the LAST stage before the app). Detector replica gives identical counts to the app
+   (Take 2: atCeiling 1892, flatTops 81, longest 52; Take 10: 3153 / 162 / 49): **the warning is not a false positive.**
+3. **Not an overdub problem.** Take 2 (first layer, only the click) clips the same way (flat tops in 15 different seconds). All ten takes
+   of the session hit −5.51 dBFS at −16…−18 LUFS. No backing bleed (correlation with Take 2 ≤ 0.18 at inconsistent lags), no click
+   leakage in the pre-roll, quiet-passage floor −47…−50 dBFS. The video shows the guitar close to the phone in Take 10.
+4. **Earlier source comparison (12-17, live strum, 3 s each, not level-controlled):** only UNPROCESSED clipped (17381); MIC peaked
+   −4.05 dBFS with a −20554 sample (MIC can carry values beyond the clamp), Camcorder −5.8, Performance −6.5, Voice −17.6, no flat tops.
+   This alone does not prove MIC is linear (it could compress); hence the controlled test below.
+5. **Calibration depends on the source:** `probeOnce` records with `captureSource()`, but `syncKey()` does not include the source.
+   Any source change must invalidate (or re-key) calibrations, or sync regresses.
+
+## Built and installed today
+- Commit `a497485` on branch `claude/audio1`: **Developer "Source headroom test"** (`HeadroomTest.java`, button in Microphone & sync,
+  Developer section). Plays a 1 kHz staircase −42…0 dBFS + a −30/−6/−30 dynamics probe on the phone speaker and records it through
+  UNPROCESSED, MIC, CAMCORDER, VOICE_PERFORMANCE, VOICE_RECOGNITION, UNPROCESSED (repeat); per source gain, linearity, first flat-top
+  step, THD+N, noise, AGC pumping; WAVs + results.txt to Downloads/Jammi. No capture, sync, mix or project code changed.
+  `tests/test_headroom.py` validates the analysis on synthetic paths (linear, 17381 clamp, AGC). 34/34 tests, gate 26/0.
+- Release `v0.11.0-audio1-probe-build42` (run 50651107076, all CI tests + cert check passed), APK SHA-256 `557826fa…09b1bb6`.
+  **Installed on the phone: 0.11.0-audio1-probe, versionCode 52**, `adb install -r` Success, firstInstallTime unchanged (2026-11-15),
+  all projects listed with layer counts and thumbnails.
+
+## First headroom run (18:42) — NOT USABLE
+Output was routed to the speaker (type 2), but the phone's **speaker media volume is 0** (`dumpsys audio`: speaker 0, bt_a2dp 100 of
+150). Every source measured ~−50…−69 dB "gain": the tone barely reached the mic. Kept at
+`~/Jammi-backups/2026-12-20-sync1-vc50/headroom1/`. No phone setting was changed.
+
+## Next steps (tomorrow)
+1. Owner raises the phone speaker volume (or approves ADB setting it to ~105/150 and restoring 0), quiet room, rerun the headroom test.
+   Need the 0 dBFS step to drive UNPROCESSED into the clamp; if the speaker can't, use a guitar/Mac-speaker stimulus instead.
+2. Decide from data: the source with real (linear, no pumping, similar noise/response) headroom above UNPROCESSED's clamp. Only then
+   change the default source, with calibrations re-keyed per source (keep the current key for UNPROCESSED so existing calibrations stay
+   valid), test guard update in `tests/test_audio_evidence.py` ("default stays Raw"), regression test, versionCode 53.
+3. Owner A/B on the phone: same passage, same position, old vs new source; then overdub + Headphone sync check.
+
+## Backups / rollback
+- `~/Jammi-backups/2026-12-20-sync1-vc50/`: installed sync1 APK, dumpsys/getprop, full diagnostics 18:07 (1.2 MB), owner's raw take
+  exports (Dec 20, click1, run2), headroom run 1. Probe APK in `~/Jammi-backups/builds/`.
+- App-private project files cannot be copied (not debuggable, allowBackup=false); `install -r` keeps them.
+- Android refuses a lower versionCode: sync1 (50) and click1-rollback1 (51) can no longer be installed over 52. A rollback is the
+  sync1 code rebuilt with versionCode ≥ 53 (as click1-rollback1 did). Never uninstall.
