@@ -1,4 +1,4 @@
-# Recording quality investigation (2026-12-20, local Mac session) — IN PROGRESS
+# Recording quality investigation (2026-12-20/21, local Mac session)
 
 Owner report: moderate acoustic guitar, Jammi warned "input distorted", the second layer sounded very poor. Sync is better and must
 be preserved. Session `Session Dec 20 · 17:30` (`session-c230b045-…`), active takes Take 2 (slot 0) and Take 10 (slot 1).
@@ -59,3 +59,13 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
 - App-private project files cannot be copied (not debuggable, allowBackup=false); `install -r` keeps them.
 - Android refuses a lower versionCode: sync1 (50) and click1-rollback1 (51) can no longer be installed over 52. A rollback is the
   sync1 code rebuilt with versionCode ≥ 53 (as click1-rollback1 did). Never uninstall.
+
+## 2026-12-21: controlled headroom test and fix
+- Buds in their case (else ADB volume changes hit the earbuds), speaker raised with the volume keys to 100/150 and restored to 0
+  afterwards (verified in `dumpsys audio`). Results: `~/Jammi-backups/2026-12-20-sync1-vc50/headroom2/` (WAVs + results.txt).
+- Raw: +21.5 dB, clamps at 17381 from the −15 step (repeat identical). MIC = CAMCORDER = PERFORMANCE: +16.9 dB, no flat tops up to
+  22954, tracking Raw at a constant −4.6 dB → about +7 dB acoustic headroom. Compression above −30 and the −12 dB "pump" occur on
+  every source equally = the speaker's own limit (stimulus), not the inputs.
+- Fix `675dece` (0.11.0-audio1, versionCode 53): Auto on the phone mic = MIC; calibrations keyed by source. See RELEASE_0.11.0-audio1.md.
+- Build: GitHub run 50814279866 (#43), started by the owner from the browser after pushing with GitHub Desktop.
+- Open: owner's guitar A/B, MIC low-frequency noise (inconclusive snapshot), Headphone sync with MIC.
