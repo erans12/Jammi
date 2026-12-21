@@ -74,6 +74,56 @@ final class MonitorMix {
         return power <= 0 ? Double.NaN : 10 * Math.log10(power);
     }
 
+    /**
+     * audio3: highest sample (dBFS) of the mix exactly as {@link LiveMixer} renders it with this preset and effect amount, or NaN
+     * when empty or when {@code stop} says so. Dry is a bit-exact pass-through of the summed takes in {@link StudioAudio}, and
+     * LiveMixer starts at its target gains and pans, so Dry sums with precomputed pan coefficients (the per-frame trig made the
+     * first Play after a mix change wait 0.45 s on the phone for 2 one-minute layers). Other presets render through LiveMixer.
+     */
+    static double mixPeakDb(LiveMixer.Source[] tracks, String preset, float amount, int bpm, java.util.function.BooleanSupplier stop) {
+        long frames = 0;
+        for (LiveMixer.Source t : tracks) if (!t.muted()) frames = Math.max(frames, t.audio().length() + (long) t.offsetMs() * 48);
+        if (frames <= 0) return Double.NaN;
+        float peak = 0;
+        if ("Dry".equals(preset)) {
+            int n = tracks.length;
+            Pcm[] audio = new Pcm[n];
+            float[] g = new float[n], cl = new float[n], cr = new float[n];
+            long[] offset = new long[n];
+            for (int k = 0; k < n; k++) {
+                LiveMixer.Source t = tracks[k];
+                audio[k] = t.audio();
+                g[k] = LiveMixer.targetGain(t);
+                double angle = (LiveMixer.targetPan(t) + 1) * Math.PI / 4;
+                cl[k] = (float) (Math.cos(angle) * Math.sqrt(2));
+                cr[k] = (float) (Math.sin(angle) * Math.sqrt(2));
+                offset[k] = t.offsetMs() * 48L;
+            }
+            for (long f = 0; f < frames; f++) {
+                if ((f & 0xffff) == 0 && stop.getAsBoolean()) return Double.NaN;
+                float sumL = 0, sumR = 0;
+                for (int k = 0; k < n; k++) {
+                    long index = f - offset[k];
+                    if (index < 0 || index >= audio[k].length() || g[k] == 0) continue;
+                    float value = audio[k].get((int) index) * g[k];
+                    sumL += value * cl[k];
+                    sumR += value * cr[k];
+                }
+                peak = Math.max(peak, Math.max(Math.abs(sumL), Math.abs(sumR)));
+            }
+        } else {
+            frames += 48000 * 3;
+            LiveMixer m = new LiveMixer(tracks);
+            m.bpm = bpm;
+            for (long f = 0; f < frames; f++) {
+                if ((f & 0xffff) == 0 && stop.getAsBoolean()) return Double.NaN;
+                m.render(f, preset, amount);
+                peak = Math.max(peak, Math.max(Math.abs(m.left), Math.abs(m.right)));
+            }
+        }
+        return 20 * Math.log10(Math.max(1, peak) / 32768.0);
+    }
+
     /** Highest sample of the whole mix a Review/Play gain may lift to: 1 dB under the limiter's -1 dBTP (inter-sample margin). */
     static final double PLAYBACK_PEAK_DBFS = -2.0;
     static final double MAX_PLAYBACK_BOOST_DB = 12;
