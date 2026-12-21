@@ -83,3 +83,10 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
   audio2 = build #45 (run 50824009375).
 - Next (owner's order): Review check on the phone (Smart Mix off/on); decide overdub monitoring level; then RØDE Wireless PRO / neck
   mics, USB input, Bluetooth output calibration + overdub sync.
+- audio2 on the phone (build #45, APK SHA-256 `b70cb33f…7745`, installed with `adb install -r`, firstInstallTime unchanged):
+  Session Dec 21 · 16:03 Play all → `playback level` trimDb +2.92 dB with Smart Mix off and on (JVM: +2.9), mix peak −4.92 dBFS,
+  underruns 0. The first Play after a mix change waited 446/543 ms for the peak scan → audio3. With the metronome on, the limiter
+  touched −0.61 dB on a click over a peak (before audio2: −0.14 dB), monitoring only.
+- Smart Mix was toggled off/on for these checks and left as it was (on). By mistake I first opened the empty
+  "Session Dec 20 · 17:28" (0 layers) and toggled its Smart Mix off/on; nothing else changed there.
+- audio3 `3163547` (versionCode 55): bit-exact fast Dry scan (6× faster) plus a background prefetch shared with Play. Build #46.
