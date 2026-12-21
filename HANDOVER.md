@@ -1,8 +1,40 @@
-# HANDOVER — Jammi (as of 2026-12-07)
+# HANDOVER — Jammi (as of 2026-12-07; current status 2026-12-21 in §0)
 
 This is the full context for continuing Jammi in a new Claude Code session. Read `CLAUDE.md` first for
 the rules. This file covers **history, current status, known issues, approaches that failed, and the
 backlog**.
+
+## 0. Current status (2026-12-21) — read this before the older sections
+
+| | |
+|---|---|
+| Active branch | `claude/audio1` (all 0.10/0.11 work; `main` still holds the 0.9.8 handover `649b40d` and is an ancestor of it, not merged) |
+| Latest release | **0.11.0-rc1**, versionCode 56, tag `v0.11.0-rc1-build47` (see `RELEASE_0.11.0-rc1.md` for the final tag and APK SHA-256): the audio3 code (commit 3163547) with only the version raised |
+| Rollback checkpoint | branch `checkpoint/stable-0.11.0-rc1` = the release commit, plus the release tag; older checkpoints and the rollback procedure in `docs/ROLLBACK.md` |
+| Next versionCode | 57 or higher (the phone has 56 installed) |
+| Sprint docs | `RELEASE_0.11.0-sync1.md`, `-audio1`, `-audio2`, `-audio3`, `-rc1`; `docs/SYNC_INVESTIGATION_2026-12-17.md`, `docs/AUDIO_INVESTIGATION_2026-12-20.md`, `docs/SYNC_AUDIT_2026-12-21.md` |
+| Tests | 35 `tests/test_*.py` + numeric gate 26 checks (`qa/jvm/compare.sh … v097`), all run by `build.sh` and CI |
+
+**Open, in the owner's order (no new features until sound and sync are verified together on the phone):**
+1. The owner reported a sync regression after sync1. Measured on the phone it was not reproduced (`docs/SYNC_AUDIT_2026-12-21.md`):
+   **pending the owner's real-world listening verification**, including which symptom is heard.
+2. The owner's listening check of the Review level (audio2/3).
+3. Then external inputs (RØDE Wireless PRO, neck microphones, USB microphone) and Bluetooth headphone output calibration + overdub sync.
+
+**Owner's audio rules (2026-12-21):** keep the MIC recording quality and transients; no recording gain or aggressive compression to
+win loudness; no automatic per-take normalization; at most one transparent whole-mix playback gain with master headroom; originals
+untouched; verify with Smart Mix off (`docs/AUDIO_INVESTIGATION_2026-12-20.md`).
+
+**How releases are made now:** the owner pushes with GitHub Desktop and starts *Actions → Build Jammi APK → Run workflow* on the
+branch; the run publishes `v<versionName>-build<run>` with the signed APK (`docs/BUILD_AND_RELEASE.md`). Terminal git on the owner's
+Mac has no GitHub credentials, and tag pushes were refused earlier, so checkpoints are branches plus the release tags.
+
+**Set up another machine:** JDK 17 (Temurin), Android SDK platform 35 + build-tools 35.0.0, ECJ 3.38.0
+(`https://repo1.maven.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar`), Python 3. Tests need only `android.jar` and ECJ:
+`for t in tests/test_*.py; do python3 "$t" "$ECJ_JAR" || exit 1; done` and `qa/jvm/compare.sh src/com/jammi/studio v097 build/qa-compare`.
+Signed builds happen only in CI (the key is a GitHub secret). Phone tools: `adb`; `qa/sync/loopback_adb.sh` (acoustic loopback driver,
+tap coordinates from click1, re-check them with `uiautomator dump`), `qa/sync/loopback_analysis.py`, `qa/sync/GridTiming.java`.
+The owner's recordings and phone diagnostics from this sprint are backups on the owner's Mac (`~/Jammi-backups/`), not in git.
 
 ## 1. Snapshot
 

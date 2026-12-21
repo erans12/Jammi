@@ -94,6 +94,7 @@ Never delete or rewrite the `checkpoint/*` branches.
 | `dev/0.9.7`, `dev/0.9.8` | Old working branches, already merged. |
 | `qa/0.9.7`, `qa/0.9.8` | Branches used to trigger emulator QA. |
 | `qa/audit` | The independent 0.9.6 QA audit harness. Not merged; contains extra QA code. |
+| `claude/audio1` + `checkpoint/stable-0.11.0-rc1` | 2026-12-21: active branch (0.11.0 sync1 → audio3) and the rollback checkpoint of the 0.11.0-rc1 release (versionCode 56), built by manual runs of `build-apk.yml` on the branch. Current refs and rollback path: `HANDOVER.md` §0 and `docs/ROLLBACK.md`. |
 
 ## Rolling back
 

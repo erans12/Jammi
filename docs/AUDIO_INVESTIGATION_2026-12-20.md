@@ -93,3 +93,10 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
 - audio3 on the phone (build #46, 17:10–17:12): prefetch 183 ms on load and 147 ms after a mix change; every Play `cached:true ms:0`,
   +2.92 dB, limiter 0, underruns 0. Waiting for the owner's listening check, then external inputs (RØDE / neck mic, USB) and Bluetooth
   output calibration + overdub sync.
+
+## 2026-12-21 (evening): sync audit and sprint release
+- The owner reported a sync regression after sync1. Audit and phone measurements in `docs/SYNC_AUDIT_2026-12-21.md`: no timing code
+  changed; MIC and Raw input latency equal within ±0.3 ms; loopback overdubs within |median| ≤ 2.33 ms (sync1 ≤ 2.23 ms). Not reproduced
+  by measurement, pending the owner's listening verification.
+- The owner asked to finalize the sprint without further changes: release 0.11.0-rc1 (versionCode 56) = audio3 code, version raised only
+  (RELEASE_0.11.0-rc1.md).

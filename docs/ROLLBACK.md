@@ -2,6 +2,8 @@
 
 | What | Where |
 |---|---|
+| **Sprint release (0.11.0-rc1)** | branch `claude/audio1`, rollback checkpoint branch `checkpoint/stable-0.11.0-rc1` (= the release commit), release `v0.11.0-rc1-build47`, versionCode 56: the audio3 code with only the version raised (RELEASE_0.11.0-rc1.md) |
+| Audio builds | branch `claude/audio1`: `v0.11.0-audio3-build46` (55, commit 3163547), `v0.11.0-audio2-build45` (54, 5ca6463), `v0.11.0-audio1-build43` (53, 675dece; build44 is the same commit rebuilt), probe `v0.11.0-audio1-probe-build42` (52, a497485) |
 | Sync test build (0.11 sync1) | branch `claude/nifty-pasteur-jk3moj` (commit d1619d5), release `v0.11.0-sync1-build40`, versionCode 50 (APK sha256 `9391e48f22e34ce1a97066353a1c89726ebb57133d7cc307d6bbb3e836e6a4f4`): click1 plus the approved sync steps (RELEASE_0.11.0-sync1.md) |
 | Rollback for sync1 → click1 | branch `claude/rollback-click1` (= e665e28 + version raised, commit fab9a00; app code = click1 2bd4686), release `v0.11.0-click1-rollback1-build41`, versionCode 51 (APK sha256 `047e0cdcc4878c0aab5d437c31dc0c700446b1632470c9f80c839e828a99d1e0`) |
 | Click test build (0.11 click1) | release `v0.11.0-click1-build39`, versionCode 49 (commit 2bd4686, APK sha256 `7011ce7dd5d095fc74d83abeed194088395f01308b4a3ec98a58eea61b40e2b8`) |
@@ -45,6 +47,12 @@ sprint1 (47) and rollback2 (48) are then lower and would be refused. The next bu
 per-take keys (`syncStream`, `syncRoute`, `syncCorrection`, `syncVerified`, `retimedFrames`, all read with `opt*` defaults); click1
 ignores them and drops them on its next save. A take re-timed by sync1 keeps its re-timed `trimFrames` and `videoLeadMs` (existing
 keys), so it plays the same in click1. Original recordings are never rewritten.
+
+**After installing rc1 (56):** audio1 to audio3 (52-55) and every earlier build are lower and would be refused. rc1 is the audio3
+code, so there is nothing to roll back to between them. Going back to the sync1 code (the owner's sync baseline, Raw recording) needs
+`d1619d5` rebuilt with versionCode 57 or higher (not built: branch `claude/rollback-sync1` = d1619d5 + version raised, then run
+`build-apk.yml` on it). Data: audio1 to audio3 add no project keys; sync1 keeps MIC takes playable (PCM and JSON unchanged) but does not see
+the MIC-tagged calibrations (`#MIC`, `:MIC`), so it asks for a new Headphone sync. The next build must use versionCode 57 or higher.
 
 ## Data compatibility
 The redesign changes UI code only. The project JSON format is unchanged (no new or renamed keys); the redesign adds

@@ -50,7 +50,7 @@ English.
 ## Repository layout
 
 ```
-AndroidManifest.xml      versionCode / versionName live here (dev branch: 50 / 0.11.0-sync1), minSdk 31, targetSdk 35
+AndroidManifest.xml      versionCode / versionName live here (dev branch `claude/audio1`: 56 / 0.11.0-rc1), minSdk 31, targetSdk 35
 build.sh                 full build: aapt2 -> ECJ -> d8 -> zipalign -> apksigner, then ALL tests + numeric gate
 res/                     icons/resources (UI is built in code, no XML layouts)
 src/com/jammi/studio/    all app code (single package, ~34 classes, no external libraries)
