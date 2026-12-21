@@ -57,16 +57,40 @@ final class MonitorMix {
      * loudness is estimated as 10*log10(sum 10^(L/10)). Unknown loudness counts as -14 LUFS (conservative).
      */
     static float backingTrim(LiveMixer.Source[] tracks) {
+        double mix = mixLufs(tracks);
+        if (Double.isNaN(mix)) return 1;
+        return (float) Math.min(1, Math.pow(10, (TARGET_LUFS - mix) / 20));
+    }
+
+    /** Estimated loudness of the summed takes (power sum of measured take loudness and mixer gains), NaN without audible takes. */
+    static double mixLufs(LiveMixer.Source[] tracks) {
         double power = 0;
         for (LiveMixer.Source t : tracks) {
             float g = LiveMixer.targetGain(t);
-            if (g <= 0) continue;
+            if (g <= 0 || t.muted()) continue;
             double l = Double.isFinite(t.loudnessLufs()) ? t.loudnessLufs() : TARGET_LUFS;
             power += Math.pow(10, (l + 20 * Math.log10(g)) / 10);
         }
-        if (power <= 0) return 1;
-        double mix = 10 * Math.log10(power);
-        return (float) Math.min(1, Math.pow(10, (TARGET_LUFS - mix) / 20));
+        return power <= 0 ? Double.NaN : 10 * Math.log10(power);
+    }
+
+    /** Highest sample of the whole mix a Review/Play gain may lift to: 1 dB under the limiter's -1 dBTP (inter-sample margin). */
+    static final double PLAYBACK_PEAK_DBFS = -2.0;
+    static final double MAX_PLAYBACK_BOOST_DB = 12;
+
+    /**
+     * audio1: Review and Play (not while recording). One gain for the whole mix, never per take, so the balance between layers
+     * is unchanged: up toward the export's loudness, but only as far as the measured mix peak stays at
+     * {@link #PLAYBACK_PEAK_DBFS}, so the limiter is not engaged. MIC takes (2026-12-21) are about 5 dB below the clipped
+     * UNPROCESSED takes, and Review played them 6.4 dB under the export. Without a measured peak, or when the mix is already
+     * at or above the target, this is {@link #backingTrim} (lower only), the behaviour before audio1.
+     */
+    static float playbackTrim(LiveMixer.Source[] tracks, double mixPeakDbfs) {
+        float down = backingTrim(tracks);
+        double mix = mixLufs(tracks);
+        if (down < 1 || Double.isNaN(mix) || !Double.isFinite(mixPeakDbfs)) return down;
+        double boost = Math.max(0, Math.min(MAX_PLAYBACK_BOOST_DB, Math.min(TARGET_LUFS - mix, PLAYBACK_PEAK_DBFS - mixPeakDbfs)));
+        return (float) Math.pow(10, boost / 20);
     }
 
     private static short clip(float v) {
