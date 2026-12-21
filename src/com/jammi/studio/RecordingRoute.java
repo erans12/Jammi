@@ -40,7 +40,9 @@ final class RecordingRoute implements AutoCloseable {
   String nameB=b.getProductName()==null?"":b.getProductName().toString();
   return !nameA.isEmpty()&&nameA.equals(nameB);
  }
- String calibrationKey(){return "route-v5:"+identity(microphone)+"->"+identity(output)+":"+(communication?"voice":"media");}
+ /** audio1: the input source of the AudioRecord on this route ("" for the legacy defaults UNPROCESSED / VOICE_RECOGNITION / VOICE_COMMUNICATION). */
+ volatile String sourceTag="";
+ String calibrationKey(){return "route-v5:"+identity(microphone)+"->"+identity(output)+":"+(communication?"voice":"media")+(sourceTag.isEmpty()?"":":"+sourceTag);}
 
  void prepare(boolean headset,BooleanSupplier cancelled)throws Exception {
   headsetRequested=headset;microphone=null;output=preferred;communication=false;

@@ -13,7 +13,7 @@ def guard(ok,why):
 guard('Diag.log("export","mastering-plan","inputLufs",plan.inputLufs' in main,'export: the mastering plan (loudness, true peak, gain) is in diagnostics')
 guard('"mastering",mp==null?null:mp+" · "+mp.limiterSummary(),' in main,'export: session-done logs how much the limiter worked')
 guard('case "VOICE_PERFORMANCE":return MediaRecorder.AudioSource.VOICE_PERFORMANCE;' in main,'input: Performance source can be chosen')
-guard('return raw?MediaRecorder.AudioSource.UNPROCESSED:MediaRecorder.AudioSource.VOICE_RECOGNITION;}' in main,'input: the default stays Raw (UNPROCESSED) where the phone offers it')
+guard('return raw?(phoneMic()?MediaRecorder.AudioSource.MIC:MediaRecorder.AudioSource.UNPROCESSED):MediaRecorder.AudioSource.VOICE_RECOGNITION;}' in main,'input: Auto = MIC on the built-in phone mic (audio1 measurement), UNPROCESSED for external inputs, VOICE_RECOGNITION without UNPROCESSED')
 i=main.index('void compareSources(){');body=main[i:main.index('"Jammi-source-compare").start();}',i)]
 guard('if(effect!=null){effect.setEnabled(false);fx.add(effect);}' in body and 'AutomaticGainControl.create' in body and 'NoiseSuppressor.create' in body and 'AcousticEchoCanceler.create' in body,'source comparison: AGC, noise suppression and echo cancelling are switched off like in takes')
 guard('InputReport.describe(ar,ids[k])' in body and '"report",report' in body,'source comparison: logs what Android really used for each source')

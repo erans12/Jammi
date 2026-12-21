@@ -190,7 +190,7 @@ assert 'if(!converged()){Diag.log("camera","look-not-stored"' in vc, 'a look is 
 assert 'while(!converged()&&System.nanoTime()<settle)' in vc and 'Diag.log("camera","look","settled",converged(),"storedLook",stored,"sensor",sensorState());' in vc, 'take start waits briefly for AE/AWB and logs exposure, ISO, AE/AWB state, compensation, gains'
 assert 'request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,ev);' in vc and main10[main10.index(' void sceneSheet(){'):].split('\n',1)[0].count('cameraLookRows(')==1, 'brightness is real AE compensation, with reset and re-measure'
 print('PASS: camera look stored only after AE/AWB convergence; sensor values logged; brightness control')
-assert 'setAudioSource(captureSource(route.communication,raw))' in main10 and 'exportTier()==ExportPlan.Tier.DEVELOPER?getPreferences(0).getString("devAudioSource","auto"):"auto"' in main10, 'only Developer test mode can force an audio source; normal builds keep UNPROCESSED/VOICE_RECOGNITION'
+assert 'setAudioSource(captureSourceFor(route,raw))' in main10 and 'exportTier()==ExportPlan.Tier.DEVELOPER?getPreferences(0).getString("devAudioSource","auto"):"auto"' in main10, 'only Developer test mode can force an audio source; normal builds use Auto (audio1: MIC on the phone mic, UNPROCESSED external, VOICE_RECOGNITION fallback)'
 print('PASS: developer audio source A/B for the take ceiling')
 # 0.11 camfix: input ANR (QA run 48799726535) - onPause -> stopAll -> closeCamera -> VideoCapture.close() -> CameraDeviceImpl.close()
 # blocked the main thread 5.3-5.4 s. Releases now run on VideoCapture.closer; opens, Preview and export wait until it is idle.
@@ -245,3 +245,19 @@ print('PASS: shared AudioTrack unpublished under a lock before release; capture-
 nj = method(main, ' void newProject(')
 assert 'backingLevel=1;' in nj and 'headphoneLevel=1;' in nj, 'New jam resets the headphone balance'
 print('PASS: New jam starts with Previous takes and Headphones overall at 100 %')
+
+# audio1 (2026-12-20/21, owner's phone): every UNPROCESSED take was flattened at exactly +-17381 (-5.5 dBFS) inside the phone.
+# The controlled headroom test (phone speaker, same stimulus) showed MIC = the same signal at -4.6 dB, no flat tops up to 22954.
+def check(ok,msg):
+    assert ok,msg
+    print('PASS: '+msg)
+src=(root/'src/com/jammi/studio/MainActivity.java').read_text()
+rr=(root/'src/com/jammi/studio/RecordingRoute.java').read_text()
+i=src.index('int captureSource(boolean communication,boolean raw){');cs=src[i:src.index('\n',i)]
+check('phoneMic()?MediaRecorder.AudioSource.MIC:MediaRecorder.AudioSource.UNPROCESSED' in cs,'audio1: the phone microphone records with MIC, not the clipping UNPROCESSED path')
+check('boolean phoneMic(){return !headsetMic&&inputChoice().isEmpty();}' in src,'audio1: MIC only for the built-in mic; USB/wired inputs keep UNPROCESSED')
+check('if(communication)return MediaRecorder.AudioSource.VOICE_COMMUNICATION;' in cs and 'case "UNPROCESSED":if(raw)return MediaRecorder.AudioSource.UNPROCESSED;' in cs,'audio1: headset mic and the Developer Raw choice unchanged')
+check(src.count('setAudioSource(captureSourceFor(route,raw))')==2 and 'setAudioSource(captureSource(' not in src,'audio1: takes and Headphone sync probes use the same source (and tag the route with it)')
+check('(sourceTag.isEmpty()?"":":"+sourceTag)' in rr and 'volatile String sourceTag="";' in rr,'audio1: a calibration is keyed by its input source; legacy keys unchanged')
+check('+(tag.isEmpty()?"":"#"+tag);}' in src[src.index('String syncKey('):src.index('String syncKey(')+300],'audio1: the Sync sheet does not show a Raw calibration as valid for MIC')
+check('return source==MediaRecorder.AudioSource.MIC?"MIC":' in src and ':"";}' in src[src.index('static String sourceTag('):src.index('static String sourceTag(')+300],'audio1: UNPROCESSED / VOICE_RECOGNITION / VOICE_COMMUNICATION keep the old (empty) tag')
