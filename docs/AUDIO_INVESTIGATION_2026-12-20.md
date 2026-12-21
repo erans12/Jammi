@@ -70,3 +70,16 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
 - Build: GitHub run 50814279866 (#43), started by the owner from the browser after pushing with GitHub Desktop.
 - Installed 0.11.0-audio1 (53) and verified with the owner's guitar takes: see RELEASE_0.11.0-audio1.md "Verified on the phone".
 - Open: the owner's listening judgement; clap test for overdub alignment with MIC.
+
+## 2026-12-21 (afternoon): "better but much quieter" → audio2
+- Owner heard Take 4/5 in Review: cleaner but much quieter. Gain staging measured per stage with the real takes, Smart Mix off
+  (table in RELEASE_0.11.0-audio2.md): recording −21.5/−25.5 LUFS (MIC) vs −16.1/−16.3 (Raw, clamped); Review −20.5 vs −14.5 LUFS;
+  export −14.1 vs −14.0 (unchanged). Review used the lower-only monitor trim.
+- Owner's rules (2026-12-21): keep MIC quality, no recording gain or compression, no per-take normalization; at most one transparent
+  whole-mix playback gain with headroom; originals untouched; verify with Smart Mix off.
+- Fix `5ca6463` (0.11.0-audio2, versionCode 54): Review/Play whole-mix gain up to −14 LUFS but limited by the measured mix peak
+  (−2 dBFS), limiter not engaged → MIC session Review −17.5 LUFS (+2.9 dB). Remaining ≈3.4 dB to the export only via limiting or volume.
+- Build #44 (run 50823419621) built the OLD commit 675dece (dispatched before the push landed) → `v0.11.0-audio1-build44`, ignore it.
+  audio2 = build #45 (run 50824009375).
+- Next (owner's order): Review check on the phone (Smart Mix off/on); decide overdub monitoring level; then RØDE Wireless PRO / neck
+  mics, USB input, Bluetooth output calibration + overdub sync.
