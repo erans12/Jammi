@@ -68,4 +68,5 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
   every source equally = the speaker's own limit (stimulus), not the inputs.
 - Fix `675dece` (0.11.0-audio1, versionCode 53): Auto on the phone mic = MIC; calibrations keyed by source. See RELEASE_0.11.0-audio1.md.
 - Build: GitHub run 50814279866 (#43), started by the owner from the browser after pushing with GitHub Desktop.
-- Open: owner's guitar A/B, MIC low-frequency noise (inconclusive snapshot), Headphone sync with MIC.
+- Installed 0.11.0-audio1 (53) and verified with the owner's guitar takes: see RELEASE_0.11.0-audio1.md "Verified on the phone".
+- Open: the owner's listening judgement; clap test for overdub alignment with MIC.

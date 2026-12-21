@@ -30,7 +30,24 @@ Controlled headroom test 2026-12-21 (phone speaker, 1 kHz staircase, same stimul
 - New guards in `tests/test_regressions.py` (audio1): fail on the sync1 code, pass now.
 - Phone: headroom test above (build 52).
 
-## Not verified on the phone (yet)
-1. A real guitar take at the owner's normal level through MIC: no flat tops, sound judged by ear vs Take 10.
-2. Low-frequency noise of MIC vs Raw (a short noise snapshot suggested more 50–100 Hz on MIC; single 0.2 s window, inconclusive).
-3. Headphone sync with MIC reaching *Ready to record*; an overdub aligned by ear.
+## Verified on the phone (2026-12-21, owner playing guitar, Redmi Buds 6 Play)
+Release `v0.11.0-audio1-build43` (run 50814279866, CI tests + certificate passed), APK SHA-256 `ab45cbee…5931002b`; `adb install -r`
+over 52: Success, firstInstallTime unchanged, all projects listed. Session "Session Dec 21 · 16:03", diagnostics
+`Jammi-diagnostics-20261221-161332.txt`, original takes `Jammi-original-takes (2).zip` (copies in `~/Jammi-backups/2026-12-21-audio1/`).
+- All 5 takes: `requestedSource` = `platformSource` = MIC, effects none; `inputVerdict` clean, 0 flat tops, no `ceiling-detected`.
+  Peaks −3.1…−8.3 dBFS, up to 22820, i.e. above the old 17381 clamp.
+- Independent analysis of Take 4 / Take 5 (MIC) vs 12-20 Take 2 / Take 10 (Raw): peak-to-p95 (50 ms RMS) 13.4 / 14.7 dB vs 8.2 / 7.5 dB,
+  so the pick transients that Raw flattened survive (≈6 dB more crest). Longest identical-sample run 9 / 11 samples, all at |v| ≤ 1049
+  (normal slow waveform), vs 52 / 49 on the clamp. Take 4 is played at about Take 10's acoustic level (p95 −18.7 dBFS on MIC = −14.1 on
+  the Raw scale vs −13.0); on Raw 3135 of its samples would have been clamped (Take 10: 3153 at the ceiling). Take 5 was played ≈4 dB
+  softer (367 samples would have been clamped).
+- Pre-roll noise is room-dependent (Take 4 −44.6 / −37.6 dB, Take 5 −54.7 / −60.5 dB below / above 120 Hz): no fixed MIC hum.
+- Sync with MIC: Headphone sync re-measured (new key), the delay moved +1.0 → −18.7 ms over 4 min (D3) and was trusted at probe 8
+  (8 chirps heard, spread 0.02 ms). Takes 1–5 `same stream as the measurement`, `syncVerified` true, monitor stalls/missing 0,
+  offset drift −1.1…+0.2 ms, no capture error.
+
+## Not verified
+1. Sound by ear: the owner's listening comparison of Take 4/5 against 12-20 Take 10.
+2. Overdub alignment by ear / clap test with MIC (log values only).
+3. One playback `audio-health` showed `underruns` 1 (not during a take); not investigated.
+4. Emulator E2E run for this commit (no camera/preview/export/persistence code changed).
