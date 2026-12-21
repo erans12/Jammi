@@ -90,3 +90,6 @@ Output was routed to the speaker (type 2), but the phone's **speaker media volum
 - Smart Mix was toggled off/on for these checks and left as it was (on). By mistake I first opened the empty
   "Session Dec 20 · 17:28" (0 layers) and toggled its Smart Mix off/on; nothing else changed there.
 - audio3 `3163547` (versionCode 55): bit-exact fast Dry scan (6× faster) plus a background prefetch shared with Play. Build #46.
+- audio3 on the phone (build #46, 17:10–17:12): prefetch 183 ms on load and 147 ms after a mix change; every Play `cached:true ms:0`,
+  +2.92 dB, limiter 0, underruns 0. Waiting for the owner's listening check, then external inputs (RØDE / neck mic, USB) and Bluetooth
+  output calibration + overdub sync.

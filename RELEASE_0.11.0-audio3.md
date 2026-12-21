@@ -25,6 +25,15 @@ On top of 0.11.0-audio2 (54). Same package and key, no project format change. Re
   guards for the prefetch hooks, background priority, no prefetch during capture, a shared scan.
 - 35/35 `tests/test_*.py`, gate 26 PASS / 0 FAIL.
 
+## Verified on the phone (2026-12-21 17:10–17:12, build #46, APK SHA-256 `ae4ee657…ed1c`, `Jammi-diagnostics-20261221-171201.txt`)
+- Installed with `adb install -r` over audio2, versionCode 55, firstInstallTime 2026-11-15 unchanged, projects listed.
+- Session Dec 21 · 16:03 loaded → `playback mix-peak` 183 ms in the background (peak −4.92 dBFS, Dry) → Play all: `cached:true`, `ms:0`,
+  trimDb +2.92 (Smart Mix on).
+- Smart Mix off, mixer closed → prefetch 147 ms → Play: `cached:true`, `ms:0`, trimDb +2.92. Smart Mix on, Play 0.3 s after closing
+  the mixer: `cached:true`, `ms:0`. limiterMinDb 0 and underruns 0 in all three runs (output: phone speaker). Smart Mix left on as found.
+
 ## Not verified on the phone
-1. `playback level` shows `cached:true` and the `ms` drops to a few ms on the first Play after opening the session or closing the mixer.
-2. The owner's listening check: Review louder (+2.9 dB on Session Dec 21 · 16:03), clean, no level jump.
+1. The owner's listening check with the Buds: Review louder (+2.9 dB), clean, no level jump. Review is still ≈3.4 dB under the export
+   (−17.5 vs −14.1 LUFS); closing that gap needs limiting (against the owner's rule) or more headphone volume.
+2. Long or many-layer sessions with a non-Dry preset: the LiveMixer scan is ≈3× slower than Dry. It runs in the background, and a
+   Play during that scan waits for it.
