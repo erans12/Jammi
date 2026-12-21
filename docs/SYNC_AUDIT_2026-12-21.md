@@ -80,8 +80,13 @@ audio is clean: flat tops 0, full-scale samples 0, peaks −22.4 … −12.0 dBF
    long take for growth.
 4. If sync1 code is needed back on the phone: a rollback build (sync1 code with versionCode ≥ 57) can be made (`docs/ROLLBACK.md`).
 
+## rc1 on the phone (18:42–18:51)
+The release 0.11.0-rc1 (same code) was installed over audio3. Play on Session Dec 21 · 16:03: +2.92 dB cached, 0 underruns, 0 seeks,
+11 back-steps ≤ 35 ms. Headphone sync settled −8.71 / −9.12 ms on a new stream; loopback Take 5 (MIC) recorded. The owner stopped all
+testing before Take 5 was exported, so rc1's own residual is not measured (RELEASE_0.11.0-rc1.md).
+
 ## Artefacts
-- Phone: test session *Session Dec 21 · 17:43* (4 loopback takes) and `Download/Jammi/Jammi-syncAB-20261221.zip`; the owner's projects
+- Phone: test session *Session Dec 21 · 17:43* (5 loopback takes; Take 5 on rc1) and `Download/Jammi/Jammi-syncAB-20261221.zip`; the owner's projects
   were not changed. Developer audio source restored to Auto.
 - Mac (not in git, the owner's recordings): `~/Jammi-backups/2026-12-21-sync-ab/` (JammiDiag log of the run, the ZIP and WAVs),
   `~/Jammi-backups/2026-12-21-audio1/` (owner's Dec 21 takes and diagnostics), `~/Jammi-backups/2026-12-20-sync1-vc50/` (sync1 takes).

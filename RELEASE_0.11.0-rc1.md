@@ -31,7 +31,27 @@ Nothing new was added at this stage.
    measurement (see the audit); what exactly is heard (layers, picture against sound, against the click, growing) is still open.
 2. The owner's listening judgement of the Review level (≈ 3.4 dB under the export by design: closing that needs limiting).
 3. Picture against sound measured acoustically (clap test) with MIC; external inputs (RØDE Wireless PRO, neck mic, USB) and other earbuds.
+4. rc1's own acoustic loopback residual: Take 5 was recorded on rc1 but not exported or analysed (testing stopped by the owner).
+   The identical audio3 code was measured (see the audit).
 
 ## Release
-Built by `build-apk.yml` from branch `claude/audio1` (workflow_dispatch). Tag, links, APK SHA-256 and the phone installation check are
-added after the build (docs/ROLLBACK.md lists the rollback path).
+- GitHub Actions run #47 (id 50847567151), branch `claude/audio1`, commit a7edb76 → release `v0.11.0-rc1-build47`:
+  https://github.com/erans12/Jammi/releases/tag/v0.11.0-rc1-build47
+- APK: https://github.com/erans12/Jammi/releases/download/v0.11.0-rc1-build47/Jammi-0.11.0-rc1.apk
+  (475,606 bytes, SHA-256 `5cc00061ebcc3360769f922b1319c9eee6cbc722d526d887551e50895d4274ad`).
+- Signing certificate read from the APK's v2 and v3 signature blocks: `C2C351FC…471877` (the release key; CI checked it too).
+  `classes.dex` differs from audio3's only in the two version strings.
+- Rollback checkpoint: branch `checkpoint/stable-0.11.0-rc1` = a7edb76 on GitHub, plus the release tag. Rollback path: docs/ROLLBACK.md.
+
+## Verified on the phone (2026-12-21 18:42–18:51)
+- `adb install -r` over audio3: Success (Android accepts an update only with the same key); versionCode 56, versionName 0.11.0-rc1,
+  firstInstallTime 2026-11-15 18:31:14 unchanged; diagnostics `app start` version 0.11.0-rc1.
+- Projects: every session read from the list before the install (47 entries, a partial read) is listed afterwards with the same layer
+  count; the complete list afterwards has 61 distinct name/layer entries with 87 layers.
+- Session Dec 21 · 16:03 → Play all: `playback level` trimDb +2.92, `cached:true ms:0`, mix peak −4.92 dBFS (Smart Mix on, as found),
+  underruns 0, video seeks 0, 11 clock back-steps of at most 35 ms (sync1: 10–11, 31–39 ms).
+- Headphone sync on a new Bluetooth stream: the first run's probes moved −1.04 → −8.31 ms in the stream's first 6 minutes and probe 5
+  was rejected (5 of 8 test sounds heard); the second run settled at −8.71 / −9.12 ms. A 30 s MIC loopback take (Take 5 of the test
+  session; platform source MIC, same-stream calibration, timestamp offset drift 0.06 ms) was recorded.
+- **Testing was stopped by the owner** during the export of Take 5, so its loopback residual was not measured. The stopped export may
+  have left Jammi's Export sheet or the save picker open, or saved `Jammi-syncAB-rc1-20261221.zip` in Download/Jammi; this was not checked.

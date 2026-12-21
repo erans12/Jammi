@@ -11,7 +11,8 @@ backlog**.
 | Active branch | `claude/audio1` (all 0.10/0.11 work; `main` still holds the 0.9.8 handover `649b40d` and is an ancestor of it, not merged) |
 | Latest release | **0.11.0-rc1**, versionCode 56, tag `v0.11.0-rc1-build47` (see `RELEASE_0.11.0-rc1.md` for the final tag and APK SHA-256): the audio3 code (commit 3163547) with only the version raised |
 | Rollback checkpoint | branch `checkpoint/stable-0.11.0-rc1` = the release commit, plus the release tag; older checkpoints and the rollback procedure in `docs/ROLLBACK.md` |
-| Next versionCode | 57 or higher (the phone has 56 installed) |
+| On the phone | 0.11.0-rc1 (56) installed 2026-12-21 18:42 over audio3, projects kept; the owner then stopped all phone testing |
+| Next versionCode | 57 or higher |
 | Sprint docs | `RELEASE_0.11.0-sync1.md`, `-audio1`, `-audio2`, `-audio3`, `-rc1`; `docs/SYNC_INVESTIGATION_2026-12-17.md`, `docs/AUDIO_INVESTIGATION_2026-12-20.md`, `docs/SYNC_AUDIT_2026-12-21.md` |
 | Tests | 35 `tests/test_*.py` + numeric gate 26 checks (`qa/jvm/compare.sh … v097`), all run by `build.sh` and CI |
 
